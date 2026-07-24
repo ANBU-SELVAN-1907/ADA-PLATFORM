@@ -86,7 +86,7 @@ const LOG_TEMPLATES: Record<string, string[]> = {
 }
 
 // ─── Synapse / Connection Line ─────────────────────────────────────────────────
-function SynapseLine({
+const SynapseLine = React.memo(function SynapseLine({
   from, to, status, fromColor
 }: {
   from: AgentConfig; to: AgentConfig
@@ -96,7 +96,6 @@ function SynapseLine({
   const fCoord = agentCoords(from)
   const tCoord = agentCoords(to)
 
-  // Bezier control: offset toward center creates organic curve
   const ctrlX = (fCoord.x + tCoord.x) / 2 + (CX - (fCoord.x + tCoord.x) / 2) * 0.3
   const ctrlY = (fCoord.y + tCoord.y) / 2 + (CY - (fCoord.y + tCoord.y) / 2) * 0.3
   const d = `M${fCoord.x},${fCoord.y} Q${ctrlX},${ctrlY} ${tCoord.x},${tCoord.y}`
@@ -106,13 +105,10 @@ function SynapseLine({
 
   return (
     <g>
-      {/* Base dim line */}
       <path d={d} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth={1.5}/>
 
-      {/* Glow trail */}
       {(isActive || isDone) && (
         <>
-          {/* Fake glow layer (thick, transparent) */}
           <motion.path
             d={d} fill="none"
             stroke={fromColor}
@@ -120,9 +116,8 @@ function SynapseLine({
             strokeOpacity={isDone ? 0.15 : 0.25}
             initial={{ pathLength: 0, opacity: 0 }}
             animate={{ pathLength: 1, opacity: 1 }}
-            transition={{ duration: 1.2, ease: 'easeInOut' }}
+            transition={{ duration: 0.8, ease: 'easeOut' }}
           />
-          {/* Core layer */}
           <motion.path
             d={d} fill="none"
             stroke={fromColor}
@@ -130,27 +125,26 @@ function SynapseLine({
             strokeOpacity={isDone ? 0.5 : 0.9}
             initial={{ pathLength: 0, opacity: 0 }}
             animate={{ pathLength: 1, opacity: 1 }}
-            transition={{ duration: 1.2, ease: 'easeInOut' }}
+            transition={{ duration: 0.8, ease: 'easeOut' }}
           />
         </>
       )}
 
-      {/* Travelling pulse particles */}
       {isActive && [0, 0.4, 0.7].map((delay, i) => (
         <motion.circle key={i} r={2.5} fill={fromColor}
           initial={{ opacity: 0 }}
           animate={{ opacity: [0, 1, 1, 0] }}
-          transition={{ delay, duration: 2, repeat: Infinity }}
+          transition={{ delay, duration: 1.5, repeat: Infinity }}
         >
-          <animateMotion dur="2s" begin={`${delay}s`} repeatCount="indefinite" path={d} />
+          <animateMotion dur="1.5s" begin={`${delay}s`} repeatCount="indefinite" path={d} />
         </motion.circle>
       ))}
     </g>
   )
-}
+})
 
 // ─── Neuron / Agent Node ───────────────────────────────────────────────────────
-function NeuronNode({
+const NeuronNode = React.memo(function NeuronNode({
   agent, status, onClick, selected
 }: {
   agent: AgentConfig
@@ -167,24 +161,22 @@ function NeuronNode({
 
   return (
     <g onClick={onClick} style={{ cursor: 'pointer' }}>
-      {/* Outer pulse ring — active only */}
       {isActive && (
         <>
           <motion.circle cx={x} cy={y} r={r + 16} fill="none"
             stroke={agent.color} strokeWidth={1}
             style={{ opacity: 0.3 }}
             animate={{ r: [r + 14, r + 28], opacity: [0.4, 0] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut' }}
+            transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut' }}
           />
           <motion.circle cx={x} cy={y} r={r + 8} fill="none"
             stroke={agent.color} strokeWidth={1.5}
             animate={{ r: [r + 6, r + 18], opacity: [0.6, 0] }}
-            transition={{ duration: 1.8, repeat: Infinity, ease: 'easeOut', delay: 0.4 }}
+            transition={{ duration: 1.5, repeat: Infinity, ease: 'easeOut', delay: 0.3 }}
           />
         </>
       )}
 
-      {/* Selected highlight ring */}
       {selected && !isActive && (
         <circle cx={x} cy={y} r={r + 8} fill="none"
           stroke={agent.color} strokeWidth={1} strokeOpacity={0.4}
@@ -192,18 +184,15 @@ function NeuronNode({
         />
       )}
 
-      {/* Node background */}
       <motion.circle cx={x} cy={y} r={r}
         fill={isCompleted ? `${agent.color}22` : isActive ? `${agent.color}33` : 'rgba(11,17,32,0.85)'}
         stroke={isPending ? 'rgba(255,255,255,0.08)' : agent.color}
         strokeWidth={isActive ? 2 : 1.5}
         strokeOpacity={isPending ? 1 : isCompleted ? 0.7 : 1}
-        style={{ willChange: 'transform' }}
-        animate={isActive ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-        transition={{ duration: 1.8, repeat: Infinity }}
+        animate={isActive ? { scale: [1, 1.05, 1] } : { scale: 1 }}
+        transition={{ duration: 1.5, repeat: Infinity }}
       />
 
-      {/* Inner fill — completed glow */}
       {isCompleted && (
         <circle cx={x} cy={y} r={r * 0.6}
           fill={agent.color}
@@ -211,7 +200,6 @@ function NeuronNode({
         />
       )}
 
-      {/* Icon foreign object */}
       <foreignObject x={x - 12} y={y - 12} width={24} height={24} style={{ pointerEvents: 'none' }}>
         <div style={{
           width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -227,7 +215,6 @@ function NeuronNode({
         </div>
       </foreignObject>
 
-      {/* Label — shown below outer ring nodes, above for center */}
       {!isCenter && (
         <foreignObject
           x={x - 52} y={y + r + 6} width={104} height={36}
@@ -246,7 +233,6 @@ function NeuronNode({
         </foreignObject>
       )}
 
-      {/* Center label */}
       {isCenter && (
         <foreignObject x={x - 48} y={y + r + 8} width={96} height={24} style={{ pointerEvents: 'none' }}>
           <div style={{ textAlign: 'center', fontSize: 9, fontWeight: 700, letterSpacing: '0.06em', color: agent.color, textTransform: 'uppercase' }}>
@@ -256,7 +242,7 @@ function NeuronNode({
       )}
     </g>
   )
-}
+})
 
 // ─── Neural Visualization Canvas ───────────────────────────────────────────────
 function NeuralCanvas({

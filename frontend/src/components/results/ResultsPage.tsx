@@ -784,14 +784,15 @@ export function ResultsPage() {
       </div>
 
       {/* Content */}
-      <div className="relative z-10 flex-1 overflow-y-auto p-6 scroll-hidden">
+      <div className="relative z-10 flex-1 overflow-y-auto p-6 scroll-hidden scroll-y">
         <AnimatePresence mode="wait">
           <motion.div
             key={activeTab}
-            initial={{ opacity: 0, y: 10 }}
+            className="transform-gpu space-y-6"
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
           >
             {renderTab()}
           </motion.div>

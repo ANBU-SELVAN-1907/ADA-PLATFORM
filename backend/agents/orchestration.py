@@ -365,41 +365,40 @@ def run_schematic_agent(state: DiscoveryState) -> dict:
 
 
 def construct_discovery_graph():
-    """Build and compile the 9-node LangGraph discovery pipeline."""
+    """Build and compile the 10-node LangGraph discovery pipeline with parallel analysis fan-out."""
     workflow = StateGraph(DiscoveryState)
 
-    # Node 1: Repository ingestion & file fetching
-    workflow.add_node("repository_analyzer",    run_repo_agent)
-    # Node 2: Technology stack identification
-    workflow.add_node("technology_discovery",   run_tech_agent)
-    # Node 3: Dependency and package mapping
-    workflow.add_node("dependency_discovery",   run_dependency_agent)
-    # Node 4: Infrastructure & deployment detection
+    # Registered pipeline nodes
+    workflow.add_node("repository_analyzer",      run_repo_agent)
+    workflow.add_node("technology_discovery",     run_tech_agent)
+    workflow.add_node("dependency_discovery",     run_dependency_agent)
     workflow.add_node("infrastructure_discovery", run_infra_agent)
-    # Node 5: Security audit & basic observability
-    workflow.add_node("security_auditor",       run_security_agent)
-    # Node 6: Documentation mining (README, docs/, API docs)
-    workflow.add_node("documentation_miner",    run_doc_agent)
-    # Node 7: Architecture diagram & structural observations
-    workflow.add_node("architecture_analyzer",  run_architecture_agent)
-    # Node 8: Telemetry & observability deep analysis
-    workflow.add_node("telemetry_analyzer",     run_telemetry_agent)
-    # Node 9: Deep schematic code analysis
-    workflow.add_node("schematic_analyzer",     run_schematic_agent)
-    # Node 10: Report consolidation
-    workflow.add_node("report_generator",       run_report_agent)
+    workflow.add_node("security_auditor",         run_security_agent)
+    workflow.add_node("documentation_miner",      run_doc_agent)
+    workflow.add_node("architecture_analyzer",    run_architecture_agent)
+    workflow.add_node("telemetry_analyzer",       run_telemetry_agent)
+    workflow.add_node("schematic_analyzer",       run_schematic_agent)
+    workflow.add_node("report_generator",         run_report_agent)
 
-    # Linear pipeline — each agent feeds into the next
+    # Set entry point
     workflow.set_entry_point("repository_analyzer")
-    workflow.add_edge("repository_analyzer",      "technology_discovery")
-    workflow.add_edge("technology_discovery",     "dependency_discovery")
-    workflow.add_edge("dependency_discovery",     "infrastructure_discovery")
-    workflow.add_edge("infrastructure_discovery", "security_auditor")
-    workflow.add_edge("security_auditor",         "documentation_miner")
-    workflow.add_edge("documentation_miner",      "architecture_analyzer")
-    workflow.add_edge("architecture_analyzer",    "telemetry_analyzer")
-    workflow.add_edge("telemetry_analyzer",       "schematic_analyzer")
-    workflow.add_edge("schematic_analyzer",       "report_generator")
-    workflow.add_edge("report_generator",         END)
+
+    # Parallel fan-out: run 8 independent analysis agents concurrently
+    analysis_nodes = [
+        "technology_discovery",
+        "dependency_discovery",
+        "infrastructure_discovery",
+        "security_auditor",
+        "documentation_miner",
+        "architecture_analyzer",
+        "telemetry_analyzer",
+        "schematic_analyzer"
+    ]
+
+    for node in analysis_nodes:
+        workflow.add_edge("repository_analyzer", node)
+        workflow.add_edge(node, "report_generator")
+
+    workflow.add_edge("report_generator", END)
 
     return workflow.compile()

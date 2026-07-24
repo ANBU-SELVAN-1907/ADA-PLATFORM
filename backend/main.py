@@ -341,6 +341,8 @@ async def run_discovery_stream(request: Request, payload: DiscoveryRequest):
                         pass
                     return None
 
+                PARALLEL_ANALYSIS_STEPS = ["tech", "dep", "infra", "sec", "doc", "arch", "tele", "schem"]
+
                 for output in compiled_graph.stream(initial_state):
                     for node_name, state_delta in output.items():
                         current_state.update(state_delta)
@@ -353,12 +355,16 @@ async def run_discovery_stream(request: Request, payload: DiscoveryRequest):
                             job.update_agent_complete(step_id, logs)
                             job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': step_id, 'logs': logs, 'jobId': job.job_id})}\n\n")
                             
-                            next_node = get_next_node(node_name)
-                            if next_node:
-                                next_step_id = NODE_TO_STEP_ID.get(next_node)
-                                if next_step_id:
-                                    job.update_agent_start(next_step_id)
-                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': next_step_id, 'jobId': job.job_id})}\n\n")
+                            if step_id == "repo":
+                                for p_step in PARALLEL_ANALYSIS_STEPS:
+                                    job.update_agent_start(p_step)
+                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': p_step, 'jobId': job.job_id})}\n\n")
+                            elif step_id in PARALLEL_ANALYSIS_STEPS:
+                                # If all parallel steps completed, trigger report agent start
+                                all_parallel_done = all(job.agent_status.get(s) == "completed" for s in PARALLEL_ANALYSIS_STEPS)
+                                if all_parallel_done and job.agent_status.get("report") != "active":
+                                    job.update_agent_start("report")
+                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': 'report', 'jobId': job.job_id})}\n\n")
 
                 # Compile report
                 repo_base = current_state.get("repo_name") or payload.repo_url.split("/")[-1].replace(".git", "")
