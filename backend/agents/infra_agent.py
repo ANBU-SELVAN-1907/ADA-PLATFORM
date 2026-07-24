@@ -74,6 +74,10 @@ def run_infra_agent(state: DiscoveryState) -> Dict[str, Any]:
     except Exception as e:
         logger.error(f"Infra agent LLM analysis failed: {e}")
 
+    scaling = result.get("scaling_configurations") or []
+    if not isinstance(scaling, list):
+        scaling = []
+
     raw_container = result.get("containerization")
     if isinstance(raw_container, dict):
         container = dict(raw_container)
