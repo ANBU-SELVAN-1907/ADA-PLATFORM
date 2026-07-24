@@ -74,8 +74,19 @@ def run_infra_agent(state: DiscoveryState) -> Dict[str, Any]:
     except Exception as e:
         logger.error(f"Infra agent LLM analysis failed: {e}")
 
-    scaling = result.get("scaling_configurations") or []
-    container = result.get("containerization") or {"has_docker": False, "details": "Not detected."}
+    raw_container = result.get("containerization")
+    if isinstance(raw_container, dict):
+        container = dict(raw_container)
+    elif isinstance(raw_container, str) and raw_container.strip():
+        container = {"has_docker": True, "details": raw_container}
+    else:
+        container = {"has_docker": False, "details": "Not detected."}
+
+    if "has_docker" not in container:
+        container["has_docker"] = False
+    if "details" not in container:
+        container["details"] = "Not detected."
+
     cicd = result.get("cicd_pipelines") or []
     cicd = [c if isinstance(c, str) else str(c) for c in cicd]
 
