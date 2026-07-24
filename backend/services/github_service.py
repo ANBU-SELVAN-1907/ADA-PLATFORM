@@ -103,14 +103,22 @@ class GitHubService:
         owner, repo = self.parse_url(repo_url)
         branch = self._get_default_branch(owner, repo)
 
-        url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"
-
-        try:
+        def get_tree(b: str):
+            url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{b}?recursive=1"
             with httpx.Client(timeout=45.0) as client:
                 response = client.get(url, headers=self.headers)
-                if response.status_code != 200:
-                    raise RuntimeError(f"GitHub API tree retrieval failed: {response.text[:300]}")
-                tree_data = response.json()
+                return response
+
+        try:
+            response = get_tree(branch)
+            if response.status_code == 404 and branch == "main":
+                # Fallback to master if main doesn't exist
+                logger.info(f"Branch 'main' not found for {owner}/{repo}, falling back to 'master'")
+                response = get_tree("master")
+
+            if response.status_code != 200:
+                raise RuntimeError(f"GitHub API tree retrieval failed: {response.text[:300]}")
+            tree_data = response.json()
         except Exception as e:
             raise RuntimeError(f"Failed connecting to GitHub API: {str(e)}")
 

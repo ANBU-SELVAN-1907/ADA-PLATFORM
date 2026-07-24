@@ -22,6 +22,17 @@ COPY --from=build /app/dist /usr/share/nginx/html
 # Configure Nginx to serve the SPA and proxy API requests to the backend
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+# Modify permissions to allow non-root nginx user to run
+RUN chown -R nginx:nginx /usr/share/nginx/html && \
+    chown -R nginx:nginx /var/cache/nginx && \
+    chown -R nginx:nginx /var/log/nginx && \
+    chown -R nginx:nginx /etc/nginx/conf.d && \
+    touch /var/run/nginx.pid && \
+    chown -R nginx:nginx /var/run/nginx.pid
+
+# Switch to non-root user
+USER nginx
+
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]

@@ -115,7 +115,31 @@ class JobManager:
             if cls._instance is None:
                 cls._instance = super(JobManager, cls).__new__(cls)
                 cls._instance._jobs = {}
+                cls._instance._start_cleanup_thread()
             return cls._instance
+
+    def _start_cleanup_thread(self):
+        """Starts a background thread to clear out jobs older than 1 hour to prevent memory leaks."""
+        def cleanup_loop():
+            while True:
+                time.sleep(3600)  # Run every hour
+                self._cleanup_old_jobs()
+        
+        t = threading.Thread(target=cleanup_loop, daemon=True)
+        t.start()
+        
+    def _cleanup_old_jobs(self):
+        with self._lock:
+            current_time = datetime.now()
+            to_delete = []
+            for job_id, job in self._jobs.items():
+                updated = datetime.fromisoformat(job.updated_at)
+                if (current_time - updated).total_seconds() > 3600:
+                    to_delete.append(job_id)
+            for jid in to_delete:
+                del self._jobs[jid]
+            if to_delete:
+                logger.info(f"Garbage collected {len(to_delete)} old jobs to prevent memory leak.")
 
     def create_job(self, repo_url: str, format_type: str = "docx") -> DiscoveryJob:
         job_id = str(uuid.uuid4())
