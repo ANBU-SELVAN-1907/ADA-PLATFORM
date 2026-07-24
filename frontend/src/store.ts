@@ -12,6 +12,8 @@ export interface Store {
   settingsOpen: boolean
 
   // Discovery state
+  activeJobId: string | null
+  connectionStatus: 'connected' | 'reconnecting' | 'offline'
   isRunning: boolean
   error: string | null
   payload: DiscoveryPayload | null
@@ -39,6 +41,9 @@ export interface Store {
   toggleSettings: () => void
 
   // Actions — discovery
+  setActiveJobId: (id: string | null) => void
+  setConnectionStatus: (status: 'connected' | 'reconnecting' | 'offline') => void
+  hydrateActiveJob: () => Promise<boolean>
   setRepoUrl: (url: string) => void
   setRunning: (v: boolean) => void
   setError: (e: string | null) => void
@@ -88,43 +93,69 @@ const AGENT_STEPS: AgentStep[] = [
   { id: 'report', label: 'Report Consolidation Agent',  status: 'pending' },
 ]
 
+// ─── Safe Storage Helper ──────────────────────────────────────────────────────
+
+export const safeStorage = {
+  getItem: (key: string): string | null => {
+    try {
+      return typeof window !== 'undefined' ? localStorage.getItem(key) : null
+    } catch {
+      return null
+    }
+  },
+  setItem: (key: string, value: string): void => {
+    try {
+      if (typeof window !== 'undefined') localStorage.setItem(key, value)
+    } catch {
+      // Ignore security errors in strict privacy modes
+    }
+  },
+  removeItem: (key: string): void => {
+    try {
+      if (typeof window !== 'undefined') localStorage.removeItem(key)
+    } catch {
+      // Ignore
+    }
+  },
+}
+
 // ─── Default Provider Configs ─────────────────────────────────────────────────
 
 const DEFAULT_PROVIDERS = {
   omniroute: {
-    apiKey: localStorage.getItem('ada_provider_omniroute_key') || '',
-    endpoint: localStorage.getItem('ada_provider_omniroute_endpoint') || '',
-    customModel: localStorage.getItem('ada_provider_omniroute_customModel') || '',
+    apiKey: safeStorage.getItem('ada_provider_omniroute_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_omniroute_endpoint') || '',
+    customModel: safeStorage.getItem('ada_provider_omniroute_customModel') || '',
     enabled: true,
   },
   gemini: {
-    apiKey: localStorage.getItem('ada_provider_gemini_key') || '',
-    endpoint: localStorage.getItem('ada_provider_gemini_endpoint') || 'https://generativelanguage.googleapis.com',
-    customModel: localStorage.getItem('ada_provider_gemini_customModel') || '',
+    apiKey: safeStorage.getItem('ada_provider_gemini_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_gemini_endpoint') || 'https://generativelanguage.googleapis.com',
+    customModel: safeStorage.getItem('ada_provider_gemini_customModel') || '',
     enabled: false,
   },
   openai: {
-    apiKey: localStorage.getItem('ada_provider_openai_key') || '',
-    endpoint: localStorage.getItem('ada_provider_openai_endpoint') || 'https://api.openai.com/v1',
-    customModel: localStorage.getItem('ada_provider_openai_customModel') || '',
+    apiKey: safeStorage.getItem('ada_provider_openai_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_openai_endpoint') || 'https://api.openai.com/v1',
+    customModel: safeStorage.getItem('ada_provider_openai_customModel') || '',
     enabled: false,
   },
   anthropic: {
-    apiKey: localStorage.getItem('ada_provider_anthropic_key') || '',
-    endpoint: localStorage.getItem('ada_provider_anthropic_endpoint') || 'https://api.anthropic.com',
-    customModel: localStorage.getItem('ada_provider_anthropic_customModel') || '',
+    apiKey: safeStorage.getItem('ada_provider_anthropic_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_anthropic_endpoint') || 'https://api.anthropic.com',
+    customModel: safeStorage.getItem('ada_provider_anthropic_customModel') || '',
     enabled: false,
   },
   azure: {
-    apiKey: localStorage.getItem('ada_provider_azure_key') || '',
-    endpoint: localStorage.getItem('ada_provider_azure_endpoint') || 'https://{resource}.openai.azure.com',
-    customModel: localStorage.getItem('ada_provider_azure_customModel') || '',
+    apiKey: safeStorage.getItem('ada_provider_azure_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_azure_endpoint') || 'https://{resource}.openai.azure.com',
+    customModel: safeStorage.getItem('ada_provider_azure_customModel') || '',
     enabled: false,
   },
   bedrock: {
-    apiKey: localStorage.getItem('ada_provider_bedrock_key') || '',
-    endpoint: localStorage.getItem('ada_provider_bedrock_endpoint') || '',
-    customModel: localStorage.getItem('ada_provider_bedrock_customModel') || 'anthropic.claude-3-5-sonnet-20241022-v2:0',
+    apiKey: safeStorage.getItem('ada_provider_bedrock_key') || '',
+    endpoint: safeStorage.getItem('ada_provider_bedrock_endpoint') || '',
+    customModel: safeStorage.getItem('ada_provider_bedrock_customModel') || 'anthropic.claude-3-5-sonnet-20241022-v2:0',
     enabled: false,
   },
 }
@@ -137,6 +168,8 @@ export const useStore = create<Store>()(
     currentPage: 'landing',
     settingsOpen: false,
 
+    activeJobId: safeStorage.getItem('ada_active_job_id') || null,
+    connectionStatus: 'connected' as const,
     isRunning: false,
     error: null,
     payload: null,
@@ -144,7 +177,7 @@ export const useStore = create<Store>()(
     repoUrl: '',
     logs: [],
 
-    activeProvider: localStorage.getItem('ada_active_provider') || 'omniroute',
+    activeProvider: safeStorage.getItem('ada_active_provider') || 'omniroute',
     providers: DEFAULT_PROVIDERS,
 
     agentSteps: AGENT_STEPS,
@@ -164,6 +197,79 @@ export const useStore = create<Store>()(
     toggleSettings: () => set((s) => ({ settingsOpen: !s.settingsOpen })),
 
     // Discovery actions
+    setActiveJobId: (id) => {
+      if (id) {
+        safeStorage.setItem('ada_active_job_id', id)
+      } else {
+        safeStorage.removeItem('ada_active_job_id')
+      }
+      set({ activeJobId: id })
+    },
+    setConnectionStatus: (status) => set({ connectionStatus: status }),
+    hydrateActiveJob: async () => {
+      const jobId = safeStorage.getItem('ada_active_job_id')
+      if (!jobId) return false
+      try {
+        const res = await fetch(`/api/v1/discover/jobs/${jobId}/status`)
+        if (!res.ok) {
+          safeStorage.removeItem('ada_active_job_id')
+          set({ activeJobId: null })
+          return false
+        }
+        const data = await res.json()
+        const completedStepsSet = new Set<string>(data.completed_steps || [])
+        const updatedAgentSteps = AGENT_STEPS.map((st) => ({
+          ...st,
+          status: completedStepsSet.has(st.id)
+            ? ('completed' as const)
+            : st.id === data.current_step
+            ? ('active' as const)
+            : ('pending' as const),
+        }))
+
+        const completedCount = completedStepsSet.size
+        const progress = Math.round((completedCount / AGENT_STEPS.length) * 100)
+
+        if (data.status === 'completed' && data.payload) {
+          set({
+            activeJobId: jobId,
+            repoUrl: data.repo_url || '',
+            payload: data.payload,
+            reportPath: data.report_path,
+            logs: data.logs || [],
+            agentSteps: updatedAgentSteps,
+            analysisProgress: 100,
+            isRunning: false,
+            currentPage: 'results',
+          })
+          return true
+        } else if (data.status === 'running') {
+          set({
+            activeJobId: jobId,
+            repoUrl: data.repo_url || '',
+            logs: data.logs || [],
+            agentSteps: updatedAgentSteps,
+            analysisProgress: progress,
+            isRunning: true,
+            currentPage: 'processing',
+          })
+          return true
+        } else if (data.status === 'error') {
+          set({
+            activeJobId: jobId,
+            repoUrl: data.repo_url || '',
+            logs: data.logs || [],
+            error: data.error || 'Job failed',
+            isRunning: false,
+            currentPage: 'processing',
+          })
+          return true
+        }
+      } catch (e) {
+        console.warn('Failed to hydrate active job:', e)
+      }
+      return false
+    },
     setRepoUrl: (url) => set({ repoUrl: url }),
     setRunning: (v) => set({ isRunning: v }),
     setError: (e) => set({ error: e, isRunning: false }),
@@ -172,11 +278,11 @@ export const useStore = create<Store>()(
 
     // LLM Provider actions
     setActiveProvider: (id) => {
-      localStorage.setItem('ada_active_provider', id)
+      safeStorage.setItem('ada_active_provider', id)
       set({ activeProvider: id })
     },
     setProviderKey: (id, key) => {
-      localStorage.setItem(`ada_provider_${id}_key`, key)
+      safeStorage.setItem(`ada_provider_${id}_key`, key)
       set((s) => ({
         providers: {
           ...s.providers,
@@ -185,7 +291,7 @@ export const useStore = create<Store>()(
       }))
     },
     setProviderEndpoint: (id, endpoint) => {
-      localStorage.setItem(`ada_provider_${id}_endpoint`, endpoint)
+      safeStorage.setItem(`ada_provider_${id}_endpoint`, endpoint)
       set((s) => ({
         providers: {
           ...s.providers,
@@ -194,7 +300,7 @@ export const useStore = create<Store>()(
       }))
     },
     setProviderModel: (id, model) => {
-      localStorage.setItem(`ada_provider_${id}_customModel`, model)
+      safeStorage.setItem(`ada_provider_${id}_customModel`, model)
       set((s) => ({
         providers: {
           ...s.providers,
@@ -301,8 +407,11 @@ export const useStore = create<Store>()(
         recentRepos: [url, ...s.recentRepos.filter((r) => r !== url)].slice(0, 5),
       })),
 
-    reset: () =>
+    reset: () => {
+      localStorage.removeItem('ada_active_job_id')
       set({
+        activeJobId: null,
+        connectionStatus: 'connected',
         isRunning: false,
         error: null,
         payload: null,
@@ -312,6 +421,7 @@ export const useStore = create<Store>()(
         analysisProgress: 0,
         logs: [],
         currentPage: 'landing',
-      }),
+      })
+    },
   }))
 )

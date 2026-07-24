@@ -1,13 +1,15 @@
-import React from 'react'
-import { useStore } from './store'
+import React, { useEffect } from 'react'
+import { useStore, safeStorage } from './store'
 import { MotionProvider, PageTransition } from './components/motion'
 import { LandingPage } from './components/landing/LandingPage'
 import { ProcessingPage } from './components/processing/ProcessingPage'
 import { ResultsPage } from './components/results/ResultsPage'
 import { TopNav } from './components/nav/TopNav'
 import { SettingsModal } from './components/settings/SettingsModal'
+import { OfflineBanner } from './components/ui/OfflineBanner'
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts'
-import { discover, streamDiscovery, getMockResponse } from './api/client'
+import { useNetworkStatus } from './hooks/useNetworkStatus'
+import { streamDiscovery, getMockResponse } from './api/client'
 
 export default function App() {
   const {
@@ -18,7 +20,6 @@ export default function App() {
     setResults,
     addRecentRepo,
     agentSteps,
-    advanceStep,
     completeAllSteps,
     getActiveProviderConfig,
     providers,
@@ -27,14 +28,92 @@ export default function App() {
     addLog,
     clearLogs,
     activeProvider,
+    activeJobId,
+    setActiveJobId,
+    setConnectionStatus,
+    hydrateActiveJob,
+    repoUrl,
   } = useStore()
 
   useKeyboardShortcuts()
+  const { isOnline, isSlowConnection } = useNetworkStatus()
+
+  // On app mount, check if there is an ongoing job in localStorage to restore
+  useEffect(() => {
+    hydrateActiveJob().then((restored) => {
+      if (restored && useStore.getState().isRunning) {
+        // Re-attach stream for ongoing job
+        const currentJobId = useStore.getState().activeJobId
+        const currentRepo = useStore.getState().repoUrl
+        if (currentJobId && currentRepo) {
+          startDiscoveryStream(currentRepo, currentJobId)
+        }
+      }
+    })
+  }, [])
+
+  const startDiscoveryStream = (url: string, jobId?: string) => {
+    const githubToken = safeStorage.getItem('ada_github_token') || ''
+    const activeProviderConfig = providers[activeProvider as keyof typeof providers]
+    const resolvedEndpoint = (activeProviderConfig as any)?.endpoint || null
+    const resolvedKey = (activeProviderConfig as any)?.apiKey || null
+    const resolvedModel = (activeProviderConfig as any)?.customModel || null
+
+    streamDiscovery(
+      {
+        repo_url: url.trim(),
+        job_id: jobId || activeJobId || undefined,
+        github_token: githubToken || null,
+        omniroute_key: activeProvider === 'omniroute' ? resolvedKey : (providers.omniroute?.apiKey || null),
+        omniroute_url: activeProvider === 'omniroute' ? resolvedEndpoint : (providers.omniroute?.endpoint || null),
+        omniroute_model: activeProvider === 'omniroute' ? resolvedModel : (providers.omniroute?.customModel || null),
+        gemini_key: providers.gemini?.apiKey || null,
+        openai_key: providers.openai?.apiKey || null,
+        active_provider: activeProvider,
+        format: 'docx',
+      },
+      {
+        onJobInit: (id) => {
+          setActiveJobId(id)
+          setConnectionStatus('connected')
+        },
+        onAgentStart: (agentId) => {
+          setConnectionStatus('connected')
+          startStep(agentId)
+          addLog(`Deploying ${agentId.toUpperCase()} agent to analyze codebase structure...`)
+        },
+        onAgentComplete: (agentId, logs) => {
+          setConnectionStatus('connected')
+          completeStep(agentId, logs)
+        },
+        onComplete: (result) => {
+          setConnectionStatus('connected')
+          completeAllSteps()
+          setResults(result.payload, result.report_path)
+        },
+        onReconnecting: (attempt) => {
+          setConnectionStatus('reconnecting')
+          addLog(`Connection paused. Reconnecting to discovery stream (Attempt ${attempt}/5)...`)
+        },
+        onError: (err) => {
+          setConnectionStatus('offline')
+          const msg = err.message || String(err)
+          if (msg.includes('Missing required API key') || msg.includes('400') || msg.includes('401')) {
+            setError(
+              'API key error. Open Settings (⚙) and verify your API key for the active provider, ' +
+              'then try again. Alternatively press "Try Demo" to see the UI with mock data.'
+            )
+          } else {
+            setError(msg || 'Discovery failed. Check that the backend server is running.')
+          }
+        },
+      }
+    )
+  }
 
   const handleStartDiscovery = async (url: string) => {
     if (!url.trim()) return
 
-    // Check if any provider is enabled
     const hasEnabledProvider = Object.values(providers).some((p) => p.enabled)
     if (!hasEnabledProvider) {
       setError('No LLM provider is enabled. Please configure at least one provider in Settings.')
@@ -54,63 +133,18 @@ export default function App() {
     addRecentRepo(url.trim())
     setPage('processing')
 
-    // Read locally stored credentials
-    const githubToken = localStorage.getItem('ada_github_token') || ''
-
-    // Clear logs and print startup status
     clearLogs()
     addLog(`Initiating codebase analysis for ${url.trim()}...`)
     addLog('Establishing connection to multi-agent discovery orchestration server...')
 
     try {
-      // Resolve the active provider's endpoint and key so the backend always
-      // receives the correct custom URL, regardless of which card is "Active".
-      const activeProviderConfig = providers[activeProvider as keyof typeof providers]
-      const resolvedEndpoint = (activeProviderConfig as any)?.endpoint || null
-      const resolvedKey = (activeProviderConfig as any)?.apiKey || null
-      const resolvedModel = (activeProviderConfig as any)?.customModel || null
-
-      streamDiscovery({
-        repo_url: url.trim(),
-        github_token: githubToken || null,
-        omniroute_key: activeProvider === 'omniroute' ? resolvedKey : (providers.omniroute?.apiKey || null),
-        omniroute_url: activeProvider === 'omniroute' ? resolvedEndpoint : (providers.omniroute?.endpoint || null),
-        omniroute_model: activeProvider === 'omniroute' ? resolvedModel : (providers.omniroute?.customModel || null),
-        gemini_key: providers.gemini?.apiKey || null,
-        openai_key: providers.openai?.apiKey || null,
-        active_provider: activeProvider,
-        format: 'docx',
-      }, {
-        onAgentStart: (agentId) => {
-          startStep(agentId)
-          addLog(`Deploying ${agentId.toUpperCase()} agent to analyze codebase structure...`)
-        },
-        onAgentComplete: (agentId, logs) => {
-          completeStep(agentId, logs)
-        },
-        onComplete: (result) => {
-          completeAllSteps()
-          setResults(result.payload, result.report_path)
-        },
-        onError: (err) => {
-          const msg = err.message || String(err)
-          if (msg.includes('Missing required API key') || msg.includes('400') || msg.includes('401')) {
-            setError(
-              'API key error. Open Settings (⚙) and verify your API key for the active provider, ' +
-              'then try again. Alternatively press "Try Demo" to see the UI with mock data.'
-            )
-          } else {
-            setError(msg || 'Discovery failed. Check that the backend server is running.')
-          }
-        }
-      })
+      startDiscoveryStream(url.trim())
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setError(msg || 'Discovery failed. Check that the backend server is running.')
     }
   }
 
-  // Called explicitly from "Try Demo" button — bypasses real API
   const handleRunDemo = (url: string) => {
     useStore.getState().reset()
     setRunning(true)
@@ -133,11 +167,9 @@ export default function App() {
     const totalSteps = agentSteps.length
     const stepsList = agentSteps.map(s => s.id)
 
-    // Clear logs initially
     clearLogs()
     addLog('Initializing virtual sandbox environment...')
 
-    // Start first step
     startStep(stepsList[0])
     demoLogs[stepsList[0]]?.forEach(log => addLog(log))
 
@@ -167,6 +199,14 @@ export default function App() {
   return (
     <MotionProvider>
       <div className="relative h-screen w-full flex flex-col text-text-primary bg-surface font-sans overflow-hidden">
+        <OfflineBanner
+          isOffline={!isOnline}
+          isSlow={isSlowConnection}
+          onManualRetry={() => {
+            if (repoUrl) startDiscoveryStream(repoUrl)
+          }}
+        />
+
         <TopNav />
 
         <div className="flex-1 h-full overflow-hidden relative">

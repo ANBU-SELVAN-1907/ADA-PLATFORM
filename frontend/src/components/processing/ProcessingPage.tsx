@@ -451,7 +451,7 @@ function ProgressRing({ progress }: { progress: number }) {
 }
 // ─── Main Processing Page ──────────────────────────────────────────────────────
 export function ProcessingPage() {
-  const { repoUrl, agentSteps, analysisProgress, error, reset, setPage, logs } = useStore()
+  const { repoUrl, agentSteps, analysisProgress, error, reset, setPage, logs, connectionStatus } = useStore()
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const activeStep     = agentSteps.find(s => s.status === 'active')
@@ -492,6 +492,27 @@ export function ProcessingPage() {
           </div>
         </div>
 
+        {/* Connection Status Badge */}
+        <div className="flex items-center gap-2 shrink-0">
+          {connectionStatus === 'connected' && (
+            <div className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="font-semibold">Stream Connected</span>
+            </div>
+          )}
+          {connectionStatus === 'reconnecting' && (
+            <div className="px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs flex items-center gap-2">
+              <Loader2 size={12} className="animate-spin" />
+              <span className="font-semibold">Reconnecting Stream...</span>
+            </div>
+          )}
+          {connectionStatus === 'offline' && (
+            <div className="px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
+              <AlertCircle size={12} />
+              <span className="font-semibold">Connection Interrupted</span>
+            </div>
+          )}
+        </div>
       </motion.div>
 
       {/* Scrollable Content Wrapper */}

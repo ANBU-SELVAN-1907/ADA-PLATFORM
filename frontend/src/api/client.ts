@@ -28,94 +28,156 @@ export async function getHealth(): Promise<{ status: string; version: string }> 
   return response.json()
 }
 
-// Stream agent progress events via SSE
+export async function getJobStatus(jobId: string): Promise<any> {
+  const response = await fetch(`${API_BASE}/discover/jobs/${jobId}/status`)
+  if (!response.ok) throw new Error(`Failed to fetch job status: ${response.status}`)
+  return response.json()
+}
+
+// Stream agent progress events via SSE with auto-retry & session recovery
 export function streamDiscovery(
-  payload: DiscoveryRequest,
+  payload: DiscoveryRequest & { job_id?: string },
   callbacks: {
+    onJobInit?: (jobId: string) => void
     onAgentStart?: (agentId: string) => void
     onAgentComplete?: (agentId: string, logs?: string[]) => void
     onComplete?: (response: DiscoveryResponse) => void
+    onReconnecting?: (attempt: number) => void
     onError?: (err: Error) => void
   }
 ): () => void {
   const controller = new AbortController()
+  let activeJobId = payload.job_id || ''
+  let attempts = 0
+  const maxAttempts = 5
 
   const run = async () => {
-    try {
-      const response = await fetch(`${API_BASE}/discover/stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      })
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ detail: 'Network error' }))
-        throw new Error(err.detail || `HTTP ${response.status}`)
-      }
-
-      if (!response.body) {
-        throw new Error('Response body is empty')
-      }
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let currentEvent = ''
+    while (attempts < maxAttempts && !controller.signal.aborted) {
       let completedSuccessfully = false
+      try {
+        const reqBody = { ...payload, job_id: activeJobId || payload.job_id }
+        const response = await fetch(`${API_BASE}/discover/stream`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqBody),
+          signal: controller.signal,
+        })
 
-      while (true) {
-        const { value, done } = await reader.read()
-        if (done) break
+        const headerJobId = response.headers.get('X-Job-ID')
+        if (headerJobId && !activeJobId) {
+          activeJobId = headerJobId
+          callbacks.onJobInit?.(headerJobId)
+        }
 
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop() || ''
+        if (!response.ok) {
+          const err = await response.json().catch(() => ({ detail: 'Network error' }))
+          throw new Error(err.detail || `HTTP ${response.status}`)
+        }
 
-        for (const line of lines) {
-          const trimmed = line.trim()
-          // SSE heartbeat comment lines (with ':')
-          if (!trimmed || trimmed.startsWith(':')) continue
+        if (!response.body) {
+          throw new Error('Response body is empty')
+        }
 
-          if (trimmed.startsWith('event:')) {
-            currentEvent = trimmed.substring(6).trim()
-          } else if (trimmed.startsWith('data:')) {
-            const dataStr = trimmed.substring(5).trim()
-            try {
-              const data = JSON.parse(dataStr)
-              if (currentEvent === 'agent_start') {
-                callbacks.onAgentStart?.(data.agentId)
-              } else if (currentEvent === 'agent_complete') {
-                callbacks.onAgentComplete?.(data.agentId, data.logs)
-              } else if (currentEvent === 'complete') {
-                completedSuccessfully = true
-                callbacks.onComplete?.(data)
-              } else if (currentEvent === 'error') {
-                completedSuccessfully = true // error event is a valid terminal state
-                callbacks.onError?.(new Error(data.detail || 'Streaming error'))
+        // Reset attempt counter on successful connection open
+        attempts = 0
+
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        let currentEvent = ''
+
+        while (!controller.signal.aborted) {
+          const { value, done } = await reader.read()
+          if (done) break
+
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() || ''
+
+          for (const line of lines) {
+            const trimmed = line.trim()
+            if (!trimmed || trimmed.startsWith(':')) continue
+
+            if (trimmed.startsWith('event:')) {
+              currentEvent = trimmed.substring(6).trim()
+            } else if (trimmed.startsWith('data:')) {
+              const dataStr = trimmed.substring(5).trim()
+              try {
+                const data = JSON.parse(dataStr)
+                if (data.jobId && !activeJobId) {
+                  activeJobId = data.jobId
+                  callbacks.onJobInit?.(data.jobId)
+                }
+
+                if (currentEvent === 'job_init') {
+                  activeJobId = data.jobId
+                  callbacks.onJobInit?.(data.jobId)
+                } else if (currentEvent === 'agent_start') {
+                  callbacks.onAgentStart?.(data.agentId)
+                } else if (currentEvent === 'agent_complete') {
+                  callbacks.onAgentComplete?.(data.agentId, data.logs)
+                } else if (currentEvent === 'complete') {
+                  completedSuccessfully = true
+                  callbacks.onComplete?.(data)
+                  return
+                } else if (currentEvent === 'error') {
+                  completedSuccessfully = true
+                  callbacks.onError?.(new Error(data.detail || 'Streaming error'))
+                  return
+                }
+              } catch (e) {
+                console.error('Failed to parse SSE data:', dataStr, e)
+              } finally {
+                currentEvent = ''
               }
-            } catch (e) {
-              console.error('Failed to parse SSE data:', dataStr, e)
-            } finally {
-              currentEvent = ''
             }
           }
         }
+
+        if (completedSuccessfully) return
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return
+        }
+        console.warn(`Stream connection dropped (attempt ${attempts + 1}/${maxAttempts}):`, err)
       }
 
-      // If stream ended without a complete or error event, the connection was dropped
-      if (!completedSuccessfully) {
-        callbacks.onError?.(
-          new Error(
-            'The analysis stream was interrupted. The server may have timed out or restarted. Please try again.'
-          )
-        )
+      // Check if job completed in background before attempting reconnect
+      if (activeJobId && !controller.signal.aborted) {
+        try {
+          const statusRes = await fetch(`${API_BASE}/discover/jobs/${activeJobId}/status`)
+          if (statusRes.ok) {
+            const jobData = await statusRes.json()
+            if (jobData.status === 'completed' && jobData.payload) {
+              callbacks.onComplete?.({
+                status: 'success',
+                message: 'Analysis complete',
+                report_path: jobData.report_path,
+                repo: jobData.repo_url,
+                files_scanned: jobData.payload.files_scanned || 0,
+                manifests_fetched: 0,
+                payload: jobData.payload,
+              })
+              return
+            }
+          }
+        } catch (e) {
+          // Ignore status fetch error during retry loop
+        }
       }
-    } catch (err) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return // Ignored
+
+      attempts++
+      if (attempts < maxAttempts && !controller.signal.aborted) {
+        callbacks.onReconnecting?.(attempts)
+        const delay = Math.min(1000 * Math.pow(2, attempts - 1), 8000)
+        await new Promise((r) => setTimeout(r, delay))
       }
-      callbacks.onError?.(err instanceof Error ? err : new Error(String(err)))
+    }
+
+    if (!controller.signal.aborted) {
+      callbacks.onError?.(
+        new Error('Network connection lost. Please check internet connection and click retry.')
+      )
     }
   }
 
