@@ -7,6 +7,8 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       # FRONTEND_URL defines allowed CORS origins. Nginx is exposing on 8080.
       - FRONTEND_URL=http://localhost:8080
