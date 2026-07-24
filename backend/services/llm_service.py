@@ -299,6 +299,7 @@ class LLMService:
                             {"role": "user", "content": user_prompt}
                         ],
                         "temperature": 0.0,
+                        "max_tokens": int(os.getenv("ADA_LLM_MAX_TOKENS", "2048")),
                         "stream": False  # Force standard non-streaming static block responses
                     }
                     
