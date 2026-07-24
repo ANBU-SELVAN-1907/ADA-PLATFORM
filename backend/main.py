@@ -346,25 +346,17 @@ async def run_discovery_stream(request: Request, payload: DiscoveryRequest):
                 for output in compiled_graph.stream(initial_state):
                     for node_name, state_delta in output.items():
                         current_state.update(state_delta)
-                        step_id = NODE_TO_STEP_ID.get(node_name)
-                        if step_id:
-                            logs = state_delta.get("execution_logs", [])
-                            if not logs:
-                                logs = [f"Agent {step_id.upper()} execution completed successfully."]
-                            
-                            job.update_agent_complete(step_id, logs)
-                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': step_id, 'logs': logs, 'jobId': job.job_id})}\n\n")
-                            
-                            if step_id == "repo":
-                                for p_step in PARALLEL_ANALYSIS_STEPS:
-                                    job.update_agent_start(p_step)
-                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': p_step, 'jobId': job.job_id})}\n\n")
-                            elif step_id in PARALLEL_ANALYSIS_STEPS:
-                                # If all parallel steps completed, trigger report agent start
-                                all_parallel_done = all(job.agent_status.get(s) == "completed" for s in PARALLEL_ANALYSIS_STEPS)
-                                if all_parallel_done and job.agent_status.get("report") != "active":
-                                    job.update_agent_start("report")
-                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': 'report', 'jobId': job.job_id})}\n\n")
+                        if node_name == "repository_analyzer":
+                            logs = state_delta.get("execution_logs", ["Repository topology mapper completed successfully."])
+                            job.update_agent_complete("repo", logs)
+                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': 'repo', 'logs': logs, 'jobId': job.job_id})}\n\n")
+                        elif node_name == "parallel_analysis_runner":
+                            job.update_agent_start("report")
+                            job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': 'report', 'jobId': job.job_id})}\n\n")
+                        elif node_name == "report_generator":
+                            logs = state_delta.get("execution_logs", ["Report consolidation agent completed successfully."])
+                            job.update_agent_complete("report", logs)
+                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': 'report', 'logs': logs, 'jobId': job.job_id})}\n\n")
 
                 # Compile report
                 repo_base = current_state.get("repo_name") or payload.repo_url.split("/")[-1].replace(".git", "")

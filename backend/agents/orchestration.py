@@ -364,41 +364,77 @@ def run_schematic_agent(state: DiscoveryState) -> dict:
     return {"schematic_analysis": result}
 
 
-def construct_discovery_graph():
-    """Build and compile the 10-node LangGraph discovery pipeline with parallel analysis fan-out."""
-    workflow = StateGraph(DiscoveryState)
+import concurrent.futures
+import contextvars
+from services.job_manager import job_manager
 
-    # Registered pipeline nodes
-    workflow.add_node("repository_analyzer",      run_repo_agent)
-    workflow.add_node("technology_discovery",     run_tech_agent)
-    workflow.add_node("dependency_discovery",     run_dependency_agent)
-    workflow.add_node("infrastructure_discovery", run_infra_agent)
-    workflow.add_node("security_auditor",         run_security_agent)
-    workflow.add_node("documentation_miner",      run_doc_agent)
-    workflow.add_node("architecture_analyzer",    run_architecture_agent)
-    workflow.add_node("telemetry_analyzer",       run_telemetry_agent)
-    workflow.add_node("schematic_analyzer",       run_schematic_agent)
-    workflow.add_node("report_generator",         run_report_agent)
-
-    # Set entry point
-    workflow.set_entry_point("repository_analyzer")
-
-    # Parallel fan-out: run 8 independent analysis agents concurrently
-    analysis_nodes = [
-        "technology_discovery",
-        "dependency_discovery",
-        "infrastructure_discovery",
-        "security_auditor",
-        "documentation_miner",
-        "architecture_analyzer",
-        "telemetry_analyzer",
-        "schematic_analyzer"
+def run_parallel_analysis_agents(state: DiscoveryState) -> dict:
+    """
+    Executes the 8 independent analysis agents in parallel via ThreadPoolExecutor.
+    Sub-threads inherit parent ContextVars for LLM credentials and configuration.
+    Per-agent completion events are published to job_manager for real-time SSE streaming.
+    """
+    logger.info("Executing 8 Discovery Analysis Agents concurrently...")
+    agents = [
+        ("tech", run_tech_agent),
+        ("dep", run_dependency_agent),
+        ("infra", run_infra_agent),
+        ("sec", run_security_agent),
+        ("doc", run_doc_agent),
+        ("arch", run_architecture_agent),
+        ("tele", run_telemetry_agent),
+        ("schem", run_schematic_agent),
     ]
 
-    for node in analysis_nodes:
-        workflow.add_edge("repository_analyzer", node)
-        workflow.add_edge(node, "report_generator")
+    job_id = state.get("job_id")
+    job = job_manager.get_job(job_id) if job_id else None
 
+    # Broadcast agent_start events for all parallel analysis agents
+    if job:
+        for step_id, _ in agents:
+            job.update_agent_start(step_id)
+            job.publish_event(f"event: agent_start\ndata: {json.dumps({'agentId': step_id, 'jobId': job.job_id})}\n\n")
+
+    merged_update = {}
+    ctx = contextvars.copy_context()
+
+    def _task(step_id, func):
+        return step_id, ctx.run(func, state)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [executor.submit(_task, step_id, func) for step_id, func in agents]
+        for future in concurrent.futures.as_completed(futures):
+            try:
+                step_id, result = future.result()
+                if isinstance(result, dict):
+                    merged_update.update(result)
+                logger.info(f"Parallel analysis step '{step_id}' completed successfully.")
+                if job:
+                    logs = result.get("execution_logs", []) if isinstance(result, dict) else []
+                    if not logs:
+                        logs = [f"Agent {step_id.upper()} execution completed successfully."]
+                    job.update_agent_complete(step_id, logs)
+                    job.publish_event(f"event: agent_complete\ndata: {json.dumps({'agentId': step_id, 'logs': logs, 'jobId': job.job_id})}\n\n")
+            except Exception as e:
+                logger.error(f"Parallel analysis step '{step_id}' error: {e}")
+                if job:
+                    job.update_agent_complete(step_id, [f"Agent {step_id.upper()} completed with fallback state."])
+                    job.publish_event(f"event: agent_complete\ndata: {json.dumps({'agentId': step_id, 'logs': [str(e)], 'jobId': job.job_id})}\n\n")
+
+    return merged_update
+
+
+def construct_discovery_graph():
+    """Build and compile the 3-phase high-performance LangGraph discovery pipeline."""
+    workflow = StateGraph(DiscoveryState)
+
+    workflow.add_node("repository_analyzer", run_repo_agent)
+    workflow.add_node("parallel_analysis_runner", run_parallel_analysis_agents)
+    workflow.add_node("report_generator", run_report_agent)
+
+    workflow.set_entry_point("repository_analyzer")
+    workflow.add_edge("repository_analyzer", "parallel_analysis_runner")
+    workflow.add_edge("parallel_analysis_runner", "report_generator")
     workflow.add_edge("report_generator", END)
 
     return workflow.compile()
