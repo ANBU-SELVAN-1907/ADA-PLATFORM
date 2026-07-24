@@ -53,8 +53,11 @@ class GitHubService:
     def parse_url(repo_url: str) -> Tuple[str, str]:
         if not repo_url or not isinstance(repo_url, str):
             raise ValueError("Provided URL is empty or invalid.")
-        pattern = r"(?:https:\/\/github\.com\/|git@github\.com:)([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:\.git)?$"
-        match = re.search(pattern, repo_url.strip().rstrip("/"))
+        clean_url = repo_url.strip().rstrip("/")
+        if clean_url.endswith(".git"):
+            clean_url = clean_url[:-4]
+        pattern = r"(?:https:\/\/github\.com\/|git@github\.com:)([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$"
+        match = re.search(pattern, clean_url)
         if not match:
             raise ValueError("Provided URL is not a valid GitHub repository resource.")
         owner, repo = match.group(1), match.group(2)

@@ -341,22 +341,24 @@ async def run_discovery_stream(request: Request, payload: DiscoveryRequest):
                         pass
                     return None
 
-                PARALLEL_ANALYSIS_STEPS = ["tech", "dep", "infra", "sec", "doc", "arch", "tele", "schem"]
-
                 for output in compiled_graph.stream(initial_state):
                     for node_name, state_delta in output.items():
                         current_state.update(state_delta)
-                        if node_name == "repository_analyzer":
-                            logs = state_delta.get("execution_logs", ["Repository topology mapper completed successfully."])
-                            job.update_agent_complete("repo", logs)
-                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': 'repo', 'logs': logs, 'jobId': job.job_id})}\n\n")
-                        elif node_name == "parallel_analysis_runner":
-                            job.update_agent_start("report")
-                            job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': 'report', 'jobId': job.job_id})}\n\n")
-                        elif node_name == "report_generator":
-                            logs = state_delta.get("execution_logs", ["Report consolidation agent completed successfully."])
-                            job.update_agent_complete("report", logs)
-                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': 'report', 'logs': logs, 'jobId': job.job_id})}\n\n")
+                        step_id = NODE_TO_STEP_ID.get(node_name)
+                        if step_id:
+                            logs = state_delta.get("execution_logs", [])
+                            if not logs:
+                                logs = [f"Agent {step_id.upper()} execution completed successfully."]
+                            
+                            job.update_agent_complete(step_id, logs)
+                            job.publish_event(f"event: agent_complete\ndata: {_safe_json({'agentId': step_id, 'logs': logs, 'jobId': job.job_id})}\n\n")
+                            
+                            next_node = get_next_node(node_name)
+                            if next_node:
+                                next_step_id = NODE_TO_STEP_ID.get(next_node)
+                                if next_step_id:
+                                    job.update_agent_start(next_step_id)
+                                    job.publish_event(f"event: agent_start\ndata: {_safe_json({'agentId': next_step_id, 'jobId': job.job_id})}\n\n")
 
                 # Compile report
                 repo_base = current_state.get("repo_name") or payload.repo_url.split("/")[-1].replace(".git", "")

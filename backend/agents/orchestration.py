@@ -364,77 +364,42 @@ def run_schematic_agent(state: DiscoveryState) -> dict:
     return {"schematic_analysis": result}
 
 
-import concurrent.futures
-import contextvars
-from services.job_manager import job_manager
-
-def run_parallel_analysis_agents(state: DiscoveryState) -> dict:
-    """
-    Executes the 8 independent analysis agents in parallel via ThreadPoolExecutor.
-    Sub-threads inherit parent ContextVars for LLM credentials and configuration.
-    Per-agent completion events are published to job_manager for real-time SSE streaming.
-    """
-    logger.info("Executing 8 Discovery Analysis Agents concurrently...")
-    agents = [
-        ("tech", run_tech_agent),
-        ("dep", run_dependency_agent),
-        ("infra", run_infra_agent),
-        ("sec", run_security_agent),
-        ("doc", run_doc_agent),
-        ("arch", run_architecture_agent),
-        ("tele", run_telemetry_agent),
-        ("schem", run_schematic_agent),
-    ]
-
-    job_id = state.get("job_id")
-    job = job_manager.get_job(job_id) if job_id else None
-
-    # Broadcast agent_start events for all parallel analysis agents
-    if job:
-        for step_id, _ in agents:
-            job.update_agent_start(step_id)
-            job.publish_event(f"event: agent_start\ndata: {json.dumps({'agentId': step_id, 'jobId': job.job_id})}\n\n")
-
-    merged_update = {}
-    ctx = contextvars.copy_context()
-
-    def _task(step_id, func):
-        return step_id, ctx.run(func, state)
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
-        futures = [executor.submit(_task, step_id, func) for step_id, func in agents]
-        for future in concurrent.futures.as_completed(futures):
-            try:
-                step_id, result = future.result()
-                if isinstance(result, dict):
-                    merged_update.update(result)
-                logger.info(f"Parallel analysis step '{step_id}' completed successfully.")
-                if job:
-                    logs = result.get("execution_logs", []) if isinstance(result, dict) else []
-                    if not logs:
-                        logs = [f"Agent {step_id.upper()} execution completed successfully."]
-                    job.update_agent_complete(step_id, logs)
-                    job.publish_event(f"event: agent_complete\ndata: {json.dumps({'agentId': step_id, 'logs': logs, 'jobId': job.job_id})}\n\n")
-            except Exception as e:
-                logger.error(f"Parallel analysis step '{step_id}' error: {e}")
-                if job:
-                    job.update_agent_complete(step_id, [f"Agent {step_id.upper()} completed with fallback state."])
-                    job.publish_event(f"event: agent_complete\ndata: {json.dumps({'agentId': step_id, 'logs': [str(e)], 'jobId': job.job_id})}\n\n")
-
-    return merged_update
-
-
 def construct_discovery_graph():
-    """Build and compile the 3-phase high-performance LangGraph discovery pipeline."""
+    """Build and compile the original rock-solid 10-node sequential LangGraph discovery pipeline."""
     workflow = StateGraph(DiscoveryState)
 
-    workflow.add_node("repository_analyzer", run_repo_agent)
-    workflow.add_node("parallel_analysis_runner", run_parallel_analysis_agents)
-    workflow.add_node("report_generator", run_report_agent)
+    # Node 1: Repository ingestion & file fetching
+    workflow.add_node("repository_analyzer",    run_repo_agent)
+    # Node 2: Technology stack identification
+    workflow.add_node("technology_discovery",   run_tech_agent)
+    # Node 3: Dependency and package mapping
+    workflow.add_node("dependency_discovery",   run_dependency_agent)
+    # Node 4: Infrastructure & deployment detection
+    workflow.add_node("infrastructure_discovery", run_infra_agent)
+    # Node 5: Security audit & basic observability
+    workflow.add_node("security_auditor",       run_security_agent)
+    # Node 6: Documentation mining (README, docs/, API docs)
+    workflow.add_node("documentation_miner",    run_doc_agent)
+    # Node 7: Architecture diagram & structural observations
+    workflow.add_node("architecture_analyzer",  run_architecture_agent)
+    # Node 8: Telemetry & observability deep analysis
+    workflow.add_node("telemetry_analyzer",     run_telemetry_agent)
+    # Node 9: Deep schematic code analysis
+    workflow.add_node("schematic_analyzer",     run_schematic_agent)
+    # Node 10: Report consolidation
+    workflow.add_node("report_generator",       run_report_agent)
 
+    # Linear sequential pipeline — each agent executes 1-by-1 to completion
     workflow.set_entry_point("repository_analyzer")
-    workflow.add_edge("repository_analyzer", "parallel_analysis_runner")
-    workflow.add_edge("parallel_analysis_runner", "report_generator")
-    workflow.add_edge("report_generator", END)
+    workflow.add_edge("repository_analyzer",      "technology_discovery")
+    workflow.add_edge("technology_discovery",     "dependency_discovery")
+    workflow.add_edge("dependency_discovery",     "infrastructure_discovery")
+    workflow.add_edge("infrastructure_discovery", "security_auditor")
+    workflow.add_edge("security_auditor",         "documentation_miner")
+    workflow.add_edge("documentation_miner",      "architecture_analyzer")
+    workflow.add_edge("architecture_analyzer",    "telemetry_analyzer")
+    workflow.add_edge("telemetry_analyzer",       "schematic_analyzer")
+    workflow.add_edge("schematic_analyzer",       "report_generator")
+    workflow.add_edge("report_generator",         END)
 
     return workflow.compile()
