@@ -51,11 +51,16 @@ class GitHubService:
 
     @staticmethod
     def parse_url(repo_url: str) -> Tuple[str, str]:
-        pattern = r"(?:https:\/\/github\.com\/|git@github\.com:)([^\/]+)\/([^\/\.]+)(?:\.git)?"
-        match = re.search(pattern, repo_url)
+        if not repo_url or not isinstance(repo_url, str):
+            raise ValueError("Provided URL is empty or invalid.")
+        pattern = r"(?:https:\/\/github\.com\/|git@github\.com:)([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:\.git)?$"
+        match = re.search(pattern, repo_url.strip().rstrip("/"))
         if not match:
             raise ValueError("Provided URL is not a valid GitHub repository resource.")
-        return match.group(1), match.group(2)
+        owner, repo = match.group(1), match.group(2)
+        if owner.startswith(".") or repo.startswith("."):
+            raise ValueError("Invalid GitHub repository owner or name format.")
+        return owner, repo
 
     def _get_default_branch(self, owner: str, repo: str) -> str:
         url = f"https://api.github.com/repos/{owner}/{repo}"
