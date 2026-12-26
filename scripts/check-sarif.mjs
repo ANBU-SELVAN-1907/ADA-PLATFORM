@@ -23,7 +23,12 @@ for (const name of readdirSync(root, { recursive: true }).filter((n) =>
         result.level === "error"
       ) {
         high++;
-        console.error("Blocking result for " + rule.id);
+        const loc = result.locations?.[0]?.physicalLocation;
+        console.error(
+          "Blocking result for " + rule.id,
+          loc?.artifactLocation?.uri,
+          loc?.region?.startLine,
+        );
       }
     }
   }
