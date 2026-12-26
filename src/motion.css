@@ -445,3 +445,56 @@ dialog::backdrop {
     opacity: 1 !important;
   }
 }
+html.lenis {
+  scroll-behavior: auto !important;
+}
+@supports (animation-timeline: scroll()) {
+  .scroll-progress {
+    animation: page-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+  @keyframes page-progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero {
+      view-timeline-name: --hero;
+    }
+    .hero .center {
+      animation: parallax linear both;
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 100%;
+    }
+    .hero .grid {
+      animation: grid-drift linear both;
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 100%;
+    }
+    @keyframes parallax {
+      0% {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      32% {
+        opacity: 1;
+      }
+      100% {
+        opacity: 0;
+        transform: translateY(10vh);
+      }
+    }
+    @keyframes grid-drift {
+      from {
+        transform: translateY(0);
+      }
+      to {
+        transform: translateY(5vh);
+      }
+    }
+  }
+}

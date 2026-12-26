@@ -28,7 +28,6 @@ import {
 } from "lucide-react";
 import { repository } from "../lib/github.mjs";
 import { tasks } from "../lib/providers.mjs";
-import { order } from "../lib/analysis.mjs";
 import {
   discover,
   message,
@@ -39,6 +38,8 @@ import {
   type Settings,
 } from "./engine";
 import { Modal, Preferences } from "./Settings";
+import { pipelineOrder } from "../lib/orchestrator.mjs";
+import { scrollPage } from "./scroll";
 import { Terrain } from "./Terrain";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
@@ -182,7 +183,10 @@ function Results({ r, back }: { r: Report; back: () => void }) {
   function jump(i: number) {
     select(i);
     copy(false);
-    document.getElementById("reading")?.scrollIntoView({ block: "start" });
+    requestAnimationFrame(() => {
+      const reader = document.getElementById("reading");
+      if (reader) scrollPage(reader);
+    });
   }
   return (
     <main className="wrap results enter">
@@ -243,7 +247,7 @@ function Results({ r, back }: { r: Report; back: () => void }) {
       )}
       {failures.length > 0 && (
         <p role="alert" className="warning">
-          {failures.length} sections used source analysis after a model error.{" "}
+          {failures.length} of 9 sections used source analysis.{" "}
           {failures[0].error}
         </p>
       )}
@@ -323,8 +327,13 @@ function Results({ r, back }: { r: Report; back: () => void }) {
               <p>
                 <b>Next step</b> {f.action}
               </p>
-              <a href={source(r, f.source)} target="_blank" rel="noreferrer">
-                {f.source} ↗
+              <a
+                href={source(r, f.source, f.line)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {f.source}
+                {f.line ? " L" + f.line : ""} ↗
               </a>
             </div>
           ))}
@@ -424,7 +433,7 @@ function App() {
     entry = useRef<HTMLInputElement>(null);
   const home = !running && !report;
   function top() {
-    window.scrollTo({ top: 0, behavior: "instant" });
+    scrollPage(0, true);
   }
   function back() {
     active.current?.abort();
@@ -656,7 +665,7 @@ function App() {
           </section>
           <Workflow
             back={() => {
-              window.scrollTo({ top: 0, behavior: "auto" });
+              scrollPage();
               if (location.hash === "#workflow")
                 window.history.replaceState(
                   null,
@@ -679,7 +688,7 @@ function App() {
           <h1>{repository(repo)}</h1>
           <progress value={done} max={10} />
           <div aria-live="polite">
-            {["repo", ...order.slice(1), "overview"].map((id, i) => (
+            {["repo", ...pipelineOrder].map((id, i) => (
               <div className={"step row " + steps[id]} key={id}>
                 <span className="mono">{number(i)}</span>
                 {id === "repo"

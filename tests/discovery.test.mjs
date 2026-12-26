@@ -190,7 +190,7 @@ test("API health, validation, no-store, same-origin", async (t) => {
   t.after(() => server.close());
   const url = "http://127.0.0.1:" + server.address().port;
   const check = await fetch(url);
-  assert.equal(check.headers.get("cache-control"), "no-store");
+  assert.equal(check.headers.get("cache-control"), "private, no-store");
   assert.equal((await check.json()).status, "ok");
   const opts = {
     method: "POST",

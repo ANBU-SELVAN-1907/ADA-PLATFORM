@@ -38,10 +38,10 @@ async function pdf(r: Report) {
     bold: true,
     margin: [0, 0, 0, 16],
   });
-  const link = (path: string) => ({
-    text: wrap(path),
+  const link = (path: string, line?: number) => ({
+    text: wrap(path) + (line ? " L" + line : ""),
     color: orange,
-    link: source(r, path),
+    link: source(r, path, line),
     fontSize: 9,
   });
   const content: Content[] = [
@@ -140,7 +140,7 @@ async function pdf(r: Report) {
             ],
             margin: [0, 4, 0, 5],
           },
-          link(f.source),
+          link(f.source, f.line),
         ],
         margin: [0, 0, 0, 18],
       });
@@ -277,12 +277,12 @@ async function word(r: Report) {
       spacing: { after: 150, line: 300, lineRule: "auto" },
       keepNext: bold,
     });
-  const anchor = (path: string) =>
+  const anchor = (path: string, line?: number) =>
     new Paragraph({
       children: [
         new ExternalHyperlink({
-          children: [run(path, 18, false, orange)],
-          link: source(r, path),
+          children: [run(path + (line ? " L" + line : ""), 18, false, orange)],
+          link: source(r, path, line),
         }),
       ],
     });
@@ -336,7 +336,7 @@ async function word(r: Report) {
         p(f.title, 27, true),
         p(f.detail),
         p("Action   " + f.action, 21, false, grey),
-        anchor(f.source),
+        anchor(f.source, f.line),
         p("", 10),
       );
     if (s.items.length) {
@@ -394,7 +394,7 @@ async function word(r: Report) {
     ...chapter(9, "Source index", "Method"),
     p(scope(r)),
     p("Commit   " + r.commit, 19, false, grey),
-    ...r.samples.map(anchor),
+    ...r.samples.map((p) => anchor(p)),
   );
   const doc = new Document({
     creator: "ADA",

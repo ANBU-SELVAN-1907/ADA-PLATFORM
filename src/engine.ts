@@ -1,5 +1,5 @@
 import { snapshot, repository, limited } from "../lib/github.mjs";
-import { contextFor, inspect, order } from "../lib/analysis.mjs";
+import { orchestrate } from "../lib/orchestrator.mjs";
 import {
   payload,
   interpret,
@@ -13,7 +13,12 @@ export type Config = {
   url: string;
   model: string;
 };
-export type Settings = { cfg: Config; token: string; enabled: boolean };
+export type Settings = {
+  cfg: Config;
+  token: string;
+  enabled: boolean;
+  allowPrivate?: boolean;
+};
 export type Section = {
   id: string;
   title: string;
@@ -22,7 +27,13 @@ export type Section = {
   items: string[][];
   count: number;
   next: string;
-  findings: { title: string; detail: string; source: string; action: string }[];
+  findings: {
+    title: string;
+    detail: string;
+    source: string;
+    line?: number;
+    action: string;
+  }[];
   ai: boolean;
   error?: string;
 };
@@ -41,14 +52,15 @@ export type Report = {
   sections: Section[];
   private: boolean;
 };
-export function source(r: Report, path: string) {
+export function source(r: Report, path: string, line?: number) {
   return (
     "https://github.com/" +
     r.slug +
     "/blob/" +
     r.commit +
     "/" +
-    path.split("/").map(encodeURIComponent).join("/")
+    path.split("/").map(encodeURIComponent).join("/") +
+    (line ? "#L" + line : "")
   );
 }
 export function scope(r: Report) {
@@ -127,7 +139,10 @@ export async function modelCall(
         "Local gateway unreachable. Check the URL, browser permissions and CORS settings.",
       );
     });
-    if (!res.ok) throw Error(statusMessage(res.status));
+    if (!res.ok)
+      throw Object.assign(Error(statusMessage(res.status)), {
+        status: res.status,
+      });
     return interpret(
       cfg,
       action,
@@ -137,70 +152,88 @@ export async function modelCall(
   }
   return api({ cfg, action, task, context }, timeout);
 }
+type Step = (id: string, status: string) => void;
+async function cloudDiscovery(
+  repo: string,
+  settings: Settings,
+  signal: AbortSignal,
+  step: Step,
+): Promise<Report> {
+  const { token, cfg, allowPrivate } = settings;
+  const reply = await fetch("/api/discovery", {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    redirect: "error",
+    body: JSON.stringify({
+      action: "discover",
+      repo,
+      token,
+      cfg,
+      allowPrivate,
+    }),
+  });
+  if (!reply.ok || !reply.body)
+    throw Error(
+      (await reply.json().catch(() => null))?.error ||
+        "Discovery could not start. Please retry.",
+    );
+  const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "",
+    size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 3000000)
+        throw Error("The report exceeded the response limit.");
+      const rows = (pending + value).split("\n");
+      pending = rows.pop()!;
+      for (const row of rows) {
+        if (!row) continue;
+        const event = JSON.parse(row);
+        if (event.type === "step") step(event.task, event.status);
+        if (event.type === "error") throw Error(event.error);
+        if (event.type === "report") return event.report;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  throw Error("Discovery was interrupted. Please retry.");
+}
 export async function discover(
   input: string,
   settings: Settings,
   signal: AbortSignal,
-  step: (id: string, status: string) => void,
+  step: Step,
 ): Promise<Report> {
   const repo = repository(input);
   step("repo", "active");
   const { cfg, token, enabled } = settings;
+  if (enabled && !isLocal(cfg))
+    return cloudDiscovery(repo, settings, signal, step);
   let data: Awaited<ReturnType<typeof snapshot>>;
   try {
     data = await api({ action: "snapshot", repo, token }, signal);
   } catch (e) {
     signal.throwIfAborted();
-    if (token || !/limit|temporarily|upstream|timed out/.test(message(e)))
+    if (token || !/GitHub rate|temporarily|upstream|timed out/.test(message(e)))
       throw e;
     data = await snapshot(repo, "", signal);
   }
   signal.throwIfAborted();
   step("repo", "done");
-  const sections = inspect(data) as Record<string, Section>;
-  async function analyze(id: string) {
-    signal.throwIfAborted();
-    step(id, "active");
-    const section = sections[id];
-    if (enabled && data.samples.length) {
-      try {
-        const result = await modelCall(
-          cfg,
-          "agent",
-          signal,
-          id,
-          contextFor(data, id, sections),
-        );
-        Object.assign(section, result, { ai: true });
-      } catch (e) {
-        signal.throwIfAborted();
-        section.error = message(e);
-      }
-    }
-    step(id, section.error ? "fallback" : "done");
-  }
-  const queue = order.slice(1);
-  await Promise.all(
-    Array.from({ length: 3 }, async () => {
-      while (queue.length) await analyze(queue.shift()!);
-    }),
-  );
-  await analyze("overview");
-  signal.throwIfAborted();
-  const { slug, date, branch, commit, total, truncated, attempted } = data;
-  return {
-    slug,
-    date,
-    branch,
-    commit,
-    total,
-    truncated,
-    attempted,
-    private: data.private,
-    paths: data.paths.length,
-    samples: data.samples.map((f: { path: string }) => f.path),
-    clipped: data.samples.filter((f: { clipped: boolean }) => f.clipped).length,
+  const report = await orchestrate({
+    data,
     model: enabled ? cfg.model : "",
-    sections: order.map((id) => sections[id]),
-  };
+    allowPrivate: settings.allowPrivate,
+    step,
+    signal,
+    invoke: (task: string, ctx: unknown, timeout: AbortSignal) =>
+      modelCall(cfg, "agent", timeout, task, ctx),
+  });
+  return report as Report;
 }

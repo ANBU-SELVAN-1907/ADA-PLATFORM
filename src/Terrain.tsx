@@ -42,6 +42,10 @@ export function Terrain({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let lastScroll = 0;
+    const scrolling = () => {
+      lastScroll = performance.now();
+    };
     let frame = 0,
       visible = true,
       last = 0,
@@ -166,7 +170,18 @@ export function Terrain({
       if (!visible || document.hidden || motion.matches) return;
       const elapsed = now - last;
       // Full refresh during interaction. Idle contours update less often.
-      if (elapsed >= (now - previousInput < 1800 ? 14 : ambient ? 64 : 31)) {
+      if (
+        elapsed >=
+        (now - lastScroll < 140
+          ? ambient
+            ? 95
+            : 40
+          : now - previousInput < 1800
+            ? 14
+            : ambient
+              ? 64
+              : 31)
+      ) {
         draw(now, Math.min(50, elapsed));
         last = now;
       }
@@ -201,6 +216,7 @@ export function Terrain({
     });
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    window.addEventListener("scroll", scrolling, { passive: true });
     viewport.observe(canvas);
     document.addEventListener("visibilitychange", reset);
     motion.addEventListener("change", reset);
@@ -208,6 +224,7 @@ export function Terrain({
     window.addEventListener("pointerdown", input, { passive: true });
     return () => {
       observer.disconnect();
+      window.removeEventListener("scroll", scrolling);
       viewport.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", input);

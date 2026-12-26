@@ -1,0 +1,107 @@
+import { chromium } from "playwright";
+import { preview } from "vite";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const server = await preview({
+  preview: { port: 4187, host: "127.0.0.1", strictPort: true },
+});
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.platform === "win32" ? { channel: "msedge" } : {}),
+});
+try {
+  const p = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  const button = (name) => p.getByRole("button", { name, exact: true });
+  await p.goto("http://127.0.0.1:4187/");
+  await p.locator("form").waitFor();
+  await p.evaluate(() => document.fonts.ready);
+  await p.mouse.move(100, 480);
+  await p.mouse.wheel(0, 430);
+  await p.waitForFunction(() => scrollY > 300);
+  await p.waitForTimeout(650);
+  const actual = await p.evaluate(() => scrollY);
+  assert.ok(actual >= 340 && actual < 530);
+  await p.mouse.wheel(0, -800);
+  await p.waitForFunction(() => scrollY < 2);
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.waitForFunction(
+    () => !document.documentElement.classList.contains("lenis"),
+  );
+  await button("Model settings").click();
+  await p.locator("#key").fill("temporary-test-value");
+  await p.locator("#model").fill("test-chat");
+  await button("Save settings").click();
+  const snap = {
+    slug: "example/app",
+    branch: "main",
+    commit: "a".repeat(40),
+    total: 1,
+    attempted: 1,
+    paths: ["main.ts"],
+    samples: [{ path: "main.ts", body: "export const name = 'app'" }],
+    date: "2026-01-02",
+    license: "MIT",
+  };
+  const { orchestrate } = await import("../lib/orchestrator.mjs");
+  const report = await orchestrate({
+    data: snap,
+    signal: new AbortController().signal,
+    model: "test-chat",
+    step() {},
+    invoke: async () => ({
+      summary: "Controlled test response.",
+      findings: [],
+    }),
+  });
+  await p.route("**/api/discovery", async (route) => {
+    const body = route.request().postDataJSON();
+    assert.equal(body.action, "discover");
+    assert.equal(body.repo, snap.slug);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({ type: "step", task: "repo", status: "done" }) +
+        "\n" +
+        JSON.stringify({ type: "report", report }) +
+        "\n",
+    });
+  });
+  await p.locator(".entry input").fill(snap.slug);
+  await button("Analyze").click();
+  await p.locator(".results").waitFor();
+  assert.equal(await p.locator("aside button").count(), 9);
+  assert.match(await p.locator(".coverage").innerText(), /9 of 9/);
+  for (const [format, sig] of [
+    ["PDF", "%PDF"],
+    ["DOCX", "PK"],
+    ["JSON", "{"],
+  ]) {
+    await button("Export report").click();
+    const done = p.waitForEvent("download");
+    await p.locator(".export").filter({ hasText: format }).click();
+    const bytes = await readFile(await (await done).path());
+    assert.equal(bytes.subarray(0, sig.length).toString(), sig);
+    assert.ok(!bytes.includes("temporary-test-value"));
+  }
+  await p.setViewportSize({ width: 360, height: 760 });
+  await p.getByLabel("Report section", { exact: true }).selectOption("2");
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
+  assert.ok(
+    !(
+      await p.evaluate(() => JSON.stringify([localStorage, sessionStorage]))
+    ).includes("temporary-test-value"),
+  );
+  await button("New discovery").click();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Scroll, accessibility preference, report navigation, storage and all downloads passed.",
+  );
+} finally {
+  await browser.close();
+  await server.close();
+}

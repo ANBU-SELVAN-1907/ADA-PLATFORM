@@ -4,7 +4,7 @@ ADA turns the default branch of a GitHub repository into a commit-linked discove
 
 ## Run
 
-Use Node 22. Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. Vite serves the same API handler during development. Import the project root into Vercel using the Vite preset. No AWS account or project-wide provider key is required. GET /api/discovery returns the service version. POST accepts JSON actions snapshot, models, test and agent. The old job and polling URLs are retired.
+Use Node 22. Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. Vite serves the same API handler during development. Import the project root into Vercel using the Vite preset. No AWS account or project-wide provider key is required. GET /api/discovery returns the service version. POST accepts JSON actions snapshot, models, test and discover. The old job and polling URLs are retired.
 
 ## Use
 
@@ -17,13 +17,19 @@ Use Node 22. Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. Vite s
 
 The snapshot reader resolves the latest default-branch commit and reads the recursive tree, retaining up to 8,000 filtered paths and sampling up to 24 manifests, entry points, guides, deployment files and source files with concurrency five. GitHub truncation and size caps limit coverage. The reader skips common secret filenames, generated directories, symlinks and files larger than 180 KB. Content is clipped at 11,000 characters or 42,000 for manifests. Regex-based source analysis identifies declarations and references, not live behavior. Each section displays up to 40 evidence rows. When shared unauthenticated GitHub limits are reached, the browser can retry public reads directly.
 
-The browser schedules eight specialists in groups of up to three, then asks a ninth model call to synthesize the results. Each specialist receives up to 14 ranked excerpts, with up to 24,000 characters of code plus paths. The executive pass also receives the specialist summaries. The server provides task prompts, network restrictions, timeouts and request validation. Findings must reference an included file. File checks do not verify claims. Missing or malformed output falls back to static evidence per section. Cancel stops further scheduling and aborts active browser requests. Provider work already accepted may still be billed.
+For cloud models a single server request pins the repository, schedules eight dependent specialists with concurrency three and streams progress and the ninth executive synthesis via NDJSON. Only local loopback gateways execute the workflow in the browser. Private excerpts require the explicit GitHub access checkbox. Each specialist receives up to 14 ranked excerpts, with up to 24,000 characters of code plus paths. Architecture builds on stack and dependencies. Security uses dependencies and infrastructure. Flows and telemetry consult the architecture review. The executive pass also receives the specialist summaries. A supplied line anchor must match a unique fragment in the selected file. Unanchored citations link to files only. The server provides task prompts, network restrictions, timeouts and request validation. Findings must reference an included file. File checks do not verify claims. Missing or malformed output falls back to static evidence per section. Cancel stops further scheduling and aborts active browser requests. Provider work already accepted may still be billed.
 
 ## Data boundary
 
 Keys are held in tab memory and forwarded as needed via the same-origin function. GitHub receives the GitHub token, while only the selected model endpoint receives the model key. The application does not save keys in browser storage, a database, or application logs. Providers and infrastructure have their own retention policies. Heuristic redaction is incomplete. Only analyze code you have permission to share and never assume that private code is safe to forward. External content is untrusted. No repository code is executed.
 
-The public deployment uses a best-effort per-instance request limit, a restricted outbound transport, origin checks and bounded inputs. It is a bring-your-own-key application with no organization login, durable jobs, cross-instance quotas or tenant storage. Before organization-wide use, configure identity, network and retention policies, Vercel edge rate limits, monitoring and budget alerts. Review generated reports before distribution.
+The public deployment uses a cross-site firewall rule, best-effort per-instance request and concurrency limits, a restricted outbound transport, origin checks and bounded inputs. It is a bring-your-own-key application with no organization login, durable jobs, cross-instance quotas or tenant storage. Before organization-wide use, configure identity, network and retention policies, Vercel edge rate limits, monitoring and budget alerts. Review generated reports before distribution.
+
+## Delivery and review
+
+Run npm run verify for header checks, dependency integrity, the npm advisory audit, API and orchestration tests, TypeScript checks and the production build. Run npm run test:browser after installing Playwright Chromium on Linux or using Edge on Windows. Tests use controlled fixtures and do not require AI credentials. The pinned GitHub Actions workflow additionally checks registry signatures, generates a CycloneDX SBOM in runner temporary storage, scans secrets and runs CodeQL. On pull requests the workflow also reviews dependency changes. Do not put provider keys or GitHub tokens in the static client bundle, Git, workflow logs or sample reports.
+
+Target pull requests at vercel-production. The ADA release gate must pass before production promotion. Changes to the original main branch do not update this deployment. To recover a bad change, use Vercel rollback to the last known good deployment, then submit a revert pull request. A cancelled or timed-out model request may still incur charges. The service has no persistent job store. Retry manually after an interrupted connection.
 
 ## References
 

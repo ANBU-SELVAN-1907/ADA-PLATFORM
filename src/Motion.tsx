@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { setupScroll } from "./scroll";
 import { flushSync } from "react-dom";
 
 export function switchTheme(
@@ -30,6 +31,8 @@ export function Motion() {
   const halo = useRef<HTMLDivElement>(null),
     line = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const dispose = setupScroll();
+    const nativeTimeline = CSS.supports("animation-timeline: scroll()");
     const dot = halo.current!,
       progress = line.current!;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -79,15 +82,16 @@ export function Motion() {
     }
     function measure() {
       scrollFrame = 0;
+      if (nativeTimeline) return;
       const max = document.documentElement.scrollHeight - innerHeight;
       const fraction = max > 0 ? Math.max(0, Math.min(1, scrollY / max)) : 0;
       progress.style.transform = "scaleX(" + fraction + ")";
       const hero = document.querySelector<HTMLElement>(".hero");
-      if (hero) {
+      if (hero && !nativeTimeline) {
         const n = motion.matches
           ? 0
           : Math.min(1, Math.max(0, scrollY / innerHeight));
-        hero.style.setProperty("--offset", Math.round(n * 88) + "px");
+        hero.style.setProperty("--offset", (n * 88).toFixed(2) + "px");
         hero.style.setProperty(
           "--fade",
           String(1 - Math.max(0, n - 0.28) * 1.45),
@@ -98,13 +102,15 @@ export function Motion() {
       if (!scrollFrame) scrollFrame = requestAnimationFrame(measure);
     }
     const observer = new ResizeObserver(scroll);
-    observer.observe(document.body);
-    window.addEventListener("scroll", scroll, { passive: true });
+    if (!nativeTimeline) observer.observe(document.body);
+    if (!nativeTimeline)
+      window.addEventListener("scroll", scroll, { passive: true });
     window.addEventListener("pointermove", point, { passive: true });
     window.addEventListener("pointerdown", tap, { passive: true });
     window.addEventListener("animationend", done);
     motion.addEventListener("change", scroll);
     return () => {
+      dispose();
       observer.disconnect();
       cancelAnimationFrame(raf);
       cancelAnimationFrame(scrollFrame);

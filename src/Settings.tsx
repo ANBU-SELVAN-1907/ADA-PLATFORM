@@ -59,6 +59,7 @@ export function Preferences({
   const [cfg, set] = useState(settings.cfg),
     [token, setToken] = useState(settings.token),
     [enabled, toggle] = useState(settings.enabled);
+  const [allowPrivate, permit] = useState(settings.allowPrivate ?? false);
   const [visible, show] = useState(false),
     [models, list] = useState<string[]>([]),
     [busy, wait] = useState(""),
@@ -77,6 +78,7 @@ export function Preferences({
       p.model = "";
     }
     if (p.url !== undefined) p.key = "";
+    if (p.url !== undefined || p.key !== undefined) permit(false);
     if (p.key) toggle(true);
     set({ ...cfg, ...p });
   }
@@ -128,7 +130,12 @@ export function Preferences({
         return warn(message(e));
       }
     }
-    save({ cfg: { ...cfg, model: cfg.model.trim() }, token, enabled });
+    save({
+      cfg: { ...cfg, model: cfg.model.trim() },
+      token,
+      enabled,
+      allowPrivate: !!token && enabled && allowPrivate,
+    });
   }
   return (
     <Modal title="Model settings" onClose={close}>
@@ -272,13 +279,26 @@ export function Preferences({
             type="password"
             value={token}
             placeholder="For private repositories or higher limits"
-            onChange={(e) => setToken(e.target.value.trim())}
+            onChange={(e) => {
+              setToken(e.target.value.trim());
+              permit(false);
+            }}
           />
         </label>
         <small>
           Use a fine-grained token with read access to repository contents. Only
           analyze code you may share.
         </small>
+        {enabled && token && (
+          <label className="row">
+            <input
+              type="checkbox"
+              checked={allowPrivate}
+              onChange={(e) => permit(e.target.checked)}
+            />
+            Allow sending private repository excerpts to this provider
+          </label>
+        )}
       </details>
       {error && (
         <p role="alert" className="error">
