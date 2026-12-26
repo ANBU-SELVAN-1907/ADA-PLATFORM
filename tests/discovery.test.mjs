@@ -208,3 +208,26 @@ test("API health, validation, no-store, same-origin", async (t) => {
     403,
   );
 });
+test("sample prioritizes production paths and keeps test routes separate", () => {
+  const sample = {
+    ...data,
+    paths: [...data.paths, "tests/main.ts"],
+    samples: [
+      ...data.samples,
+      { path: "tests/main.ts", body: "app.get('/fake',test)" },
+    ],
+  };
+  const result = inspect(sample);
+  assert.ok(result.overview.summary.includes("Express"));
+  assert.ok(!result.flows.items.some((row) => row.includes("/fake")));
+  const picked = selectFiles([
+    { path: "tests/main.ts" },
+    { path: "packages/api/src/server.ts" },
+  ]);
+  assert.equal(picked[0].path, "packages/api/src/server.ts");
+});
+test("Gemini uses native model listing and Bearer chat authentication", () => {
+  const cfg = { provider: "gemini", model: "test-model", key: "example" };
+  assert.equal(payload(cfg, "models").headers["x-goog-api-key"], cfg.key);
+  assert.equal(payload(cfg, "test").headers.Authorization, "Bearer example");
+});

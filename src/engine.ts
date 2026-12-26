@@ -78,14 +78,12 @@ export function mix(r: Report) {
     .find((s) => s.id === "stack")!
     .items.filter((row) => /^\d+ files$/.test(row[1]));
   const total = rows.reduce((sum, row) => sum + parseInt(row[1]), 0);
-  return rows
-    .slice(0, 5)
-    .map(([name, count], i) => ({
-      name,
-      count: parseInt(count),
-      share: parseInt(count) / total,
-      color: ["#EF581D", "#2D8278", "#7874C4", "#B98534", "#888C8A"][i],
-    }));
+  return rows.slice(0, 5).map(([name, count], i) => ({
+    name,
+    count: parseInt(count),
+    share: parseInt(count) / total,
+    color: ["#EF581D", "#2D8278", "#7874C4", "#B98534", "#888C8A"][i],
+  }));
 }
 export function message(e: unknown) {
   return e instanceof Error ? e.message : "Unable to complete the request.";
@@ -155,7 +153,7 @@ export async function discover(
     signal.throwIfAborted();
     if (token || !/limit|temporarily|upstream|timed out/.test(message(e)))
       throw e;
-    data = await snapshot(repo, "", signal as never);
+    data = await snapshot(repo, "", signal);
   }
   signal.throwIfAborted();
   step("repo", "done");
