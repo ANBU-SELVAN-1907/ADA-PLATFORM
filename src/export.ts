@@ -1,0 +1,463 @@
+import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
+import { scope, mix, source, type Report } from "./engine";
+const orange = "#B43D13",
+  ink = "#1B201F",
+  grey = "#55615F",
+  paper = "#F3F4F0";
+const num = (i: number) => String(i + 1).padStart(2, "0");
+const title = "Application discovery report";
+const subtitle = (r: Report) =>
+  [r.branch, r.commit.slice(0, 12), r.date.slice(0, 10)].join("   /   ");
+const coverage = (s: Report["sections"][number]) =>
+  s.count > s.items.length
+    ? "Showing " + s.items.length + " of " + s.count + " references."
+    : "";
+const mode = (s: Report["sections"][number]) =>
+  s.ai
+    ? "Model interpretation"
+    : s.error
+      ? "Source analysis · model unavailable"
+      : "Source analysis";
+const wrap = (value: string) => value.replace(/(\S{29})/gu, "$1\u200b");
+async function pdf(r: Report) {
+  const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
+    import("pdfmake/build/pdfmake"),
+    import("pdfmake/build/vfs_fonts"),
+  ]);
+  const cap = (text: string): Content => ({
+    text: text.toUpperCase(),
+    fontSize: 9,
+    color: orange,
+    bold: true,
+    characterSpacing: 1.25,
+    margin: [0, 0, 0, 12],
+  });
+  const heading = (text: string): Content => ({
+    text,
+    fontSize: 24,
+    bold: true,
+    margin: [0, 0, 0, 16],
+  });
+  const link = (path: string) => ({
+    text: wrap(path),
+    color: orange,
+    link: source(r, path),
+    fontSize: 9,
+  });
+  const content: Content[] = [
+    {
+      text: "ADA",
+      fontSize: 23,
+      bold: true,
+      characterSpacing: 1.5,
+      margin: [0, 12, 0, 54],
+    },
+    {
+      canvas: [{ type: "rect", x: 0, y: 0, w: 46, h: 5, color: orange }],
+      margin: [0, 0, 0, 20],
+    },
+    {
+      text: "Application discovery\nreport",
+      fontSize: 40,
+      lineHeight: 1.02,
+      bold: true,
+      margin: [0, 0, 0, 14],
+    },
+    {
+      text: wrap(r.slug),
+      fontSize: 17,
+      color: orange,
+      bold: true,
+      link: "https://github.com/" + r.slug,
+    },
+    { text: subtitle(r), fontSize: 10, color: grey, margin: [0, 8, 0, 40] },
+    cap("Contents"),
+    ...r.sections.map(
+      (s, i) =>
+        ({
+          text: [
+            { text: num(i) + "     ", color: orange, bold: true },
+            s.title,
+          ],
+          linkToDestination: s.id,
+          margin: [0, 0, 0, 5],
+        }) as Content,
+    ),
+    { text: "10     Source index", linkToDestination: "sources" },
+    { text: scope(r), fontSize: 9, color: grey, margin: [0, 25, 0, 0] },
+  ];
+  for (const [i, s] of r.sections.entries()) {
+    content.push(
+      { text: "", id: s.id, pageBreak: "before" },
+      cap(num(i) + "    /    " + mode(s)),
+      heading(s.title),
+      {
+        text: wrap(s.summary),
+        fontSize: 11.5,
+        lineHeight: 1.35,
+        margin: [0, 0, 0, 22],
+      },
+    );
+    if (!i && mix(r).length) {
+      const bands = mix(r);
+      content.push(
+        cap("Source files by language"),
+        {
+          canvas: bands.map((b, index) => ({
+            type: "rect",
+            x: bands.slice(0, index).reduce((n, m) => n + m.share * 496, 0),
+            y: 0,
+            w: b.share * 496,
+            h: 9,
+            color: b.color,
+          })),
+        },
+        {
+          text: bands
+            .map((b) => b.name + "  " + b.count)
+            .join("       /       "),
+          fontSize: 9,
+          color: grey,
+          margin: [0, 7, 0, 22],
+        },
+      );
+    }
+    for (const f of s.findings)
+      content.push({
+        unbreakable: true,
+        stack: [
+          {
+            text: wrap(f.title),
+            bold: true,
+            fontSize: 13,
+            margin: [0, 0, 0, 5],
+          },
+          { text: wrap(f.detail) },
+          {
+            text: [
+              { text: "Action   ", color: orange, bold: true },
+              wrap(f.action),
+            ],
+            margin: [0, 4, 0, 5],
+          },
+          link(f.source),
+        ],
+        margin: [0, 0, 0, 18],
+      });
+    if (s.items.length) {
+      const head = [...s.head, ...(i ? ["Source"] : [])];
+      content.push({
+        table: {
+          headerRows: 1,
+          dontBreakRows: true,
+          keepWithHeaderRows: 1,
+          widths: i ? ["27%", "32%", "41%"] : ["32%", "68%"],
+          body: [
+            head.map((text) => ({
+              text,
+              bold: true,
+              color: "#ffffff",
+              fillColor: ink,
+            })),
+            ...s.items.map((row, j) =>
+              row.map((v, k) => ({
+                ...(k === 2 ? link(v) : { text: wrap(v.slice(0, 480)) }),
+                fillColor: j % 2 ? "#FFFFFF" : paper,
+              })),
+            ),
+          ],
+        },
+        fontSize: 9,
+        layout: {
+          hLineWidth: () => 0,
+          vLineWidth: () => 0,
+          paddingLeft: () => 8,
+          paddingRight: () => 8,
+          paddingTop: () => 6,
+          paddingBottom: () => 6,
+        },
+      });
+    } else
+      content.push({
+        text: "No matching evidence in the inspected sample.",
+        color: grey,
+      });
+    content.push(
+      { text: coverage(s), fontSize: 9, color: grey, margin: [0, 5, 0, 0] },
+      {
+        unbreakable: true,
+        stack: [cap("Recommended check"), { text: s.next }],
+        margin: [0, 20, 0, 0],
+      },
+    );
+  }
+  content.push(
+    { text: "", pageBreak: "before", id: "sources" },
+    cap("10    /    Method"),
+    heading("Source index"),
+    { text: scope(r), margin: [0, 0, 0, 10] },
+    {
+      text: "Commit   " + r.commit,
+      link: "https://github.com/" + r.slug + "/commit/" + r.commit,
+      color: grey,
+      fontSize: 9,
+      margin: [0, 0, 0, 19],
+    },
+    ...r.samples.map(
+      (p, i) =>
+        ({
+          text: [{ text: num(i) + "    ", color: grey }, link(p)],
+          margin: [0, 0, 0, 6],
+        }) as Content,
+    ),
+  );
+  const definition: TDocumentDefinitions = {
+    pageSize: "A4",
+    pageMargins: [48, 66, 48, 58],
+    info: { title: title + " — " + r.slug, author: "ADA" },
+    defaultStyle: { fontSize: 10.5, color: ink, lineHeight: 1.24 },
+    content,
+    header: (n) =>
+      n === 1
+        ? (null as unknown as Content)
+        : {
+            columns: [
+              { text: "ADA     /     DISCOVERY", color: orange, bold: true },
+              { text: r.slug, alignment: "right", width: "65%" },
+            ],
+            fontSize: 9,
+            color: grey,
+            margin: [48, 26, 48, 0],
+          },
+    footer: (n, total) => ({
+      columns: [
+        { text: "ADA    /    " + r.commit.slice(0, 12) },
+        { text: n + "    /    " + total, alignment: "right" },
+      ],
+      margin: [48, 23, 48, 0],
+      color: grey,
+      fontSize: 9,
+    }),
+  };
+  return new Promise<Blob>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(Error("PDF generation timed out. Try Word export.")),
+      45000,
+    );
+    pdfMake
+      .createPdf(definition, undefined, undefined, fonts)
+      .getBlob((blob) => {
+        clearTimeout(timer);
+        resolve(blob);
+      });
+  });
+}
+async function word(r: Report) {
+  const {
+    Document,
+    Packer,
+    Paragraph,
+    TextRun,
+    Table,
+    TableRow,
+    TableCell,
+    WidthType,
+    HeadingLevel,
+    Footer,
+    Header,
+    PageNumber,
+    ExternalHyperlink,
+    BorderStyle,
+  } = await import("docx");
+  const run = (text: string, size = 22, bold = false, color = ink) =>
+    new TextRun({ text, font: "Calibri", bold, size, color: color.slice(1) });
+  const p = (text: string, size = 22, bold = false, color = ink) =>
+    new Paragraph({
+      children: [run(text, size, bold, color)],
+      spacing: { after: 150, line: 300, lineRule: "auto" },
+      keepNext: bold,
+    });
+  const anchor = (path: string) =>
+    new Paragraph({
+      children: [
+        new ExternalHyperlink({
+          children: [run(path, 18, false, orange)],
+          link: source(r, path),
+        }),
+      ],
+    });
+  const chapter = (i: number, text: string, label: string) => [
+    new Paragraph({
+      pageBreakBefore: true,
+      children: [
+        run(num(i) + "    /    " + label.toUpperCase(), 19, true, orange),
+      ],
+      keepNext: true,
+      spacing: { after: 170 },
+    }),
+    new Paragraph({
+      heading: HeadingLevel.HEADING_1,
+      children: [run(text, 48, true)],
+      keepNext: true,
+      spacing: { after: 320 },
+    }),
+  ];
+  const children: (
+    InstanceType<typeof Paragraph> | InstanceType<typeof Table>
+  )[] = [
+    p("ADA    /    ENGINEERING", 24, true, orange),
+    p("", 36),
+    p(title, 66, true),
+    p(r.slug, 35, true, orange),
+    p(subtitle(r), 22, false, grey),
+    p("", 32),
+    p("CONTENTS", 20, true, orange),
+    ...r.sections.map((s, i) => p(num(i) + "    " + s.title, 22)),
+    p("10    Source index"),
+    p(scope(r), 19, false, grey),
+  ];
+  const border = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  for (const [i, s] of r.sections.entries()) {
+    children.push(...chapter(i, s.title, mode(s)), p(s.summary, 24));
+    if (!i && mix(r).length)
+      children.push(
+        p("SOURCE FILES BY LANGUAGE", 19, true, orange),
+        p(
+          mix(r)
+            .map((b) => b.name + "  " + b.count)
+            .join("       /       "),
+          20,
+          false,
+          grey,
+        ),
+      );
+    for (const f of s.findings)
+      children.push(
+        p(f.title, 27, true),
+        p(f.detail),
+        p("Action   " + f.action, 21, false, grey),
+        anchor(f.source),
+        p("", 10),
+      );
+    if (s.items.length) {
+      const widths = i ? [2450, 2850, 3900] : [3100, 6100];
+      children.push(
+        new Table({
+          width: { size: 9200, type: WidthType.DXA },
+          columnWidths: widths,
+          borders: {
+            top: border,
+            bottom: border,
+            left: border,
+            right: border,
+            insideVertical: border,
+            insideHorizontal: border,
+          },
+          margins: { top: 95, bottom: 95, left: 120, right: 120 },
+          rows: [[...s.head, ...(i ? ["Source"] : [])], ...s.items].map(
+            (row, j) =>
+              new TableRow({
+                tableHeader: !j,
+                cantSplit: true,
+                children: row.map(
+                  (v, k) =>
+                    new TableCell({
+                      width: { size: widths[k], type: WidthType.DXA },
+                      shading: {
+                        fill: !j
+                          ? ink.slice(1)
+                          : j % 2
+                            ? paper.slice(1)
+                            : "FFFFFF",
+                      },
+                      children: [
+                        j && k === 2
+                          ? anchor(v)
+                          : new Paragraph({
+                              children: [run(v, 19, !j, j ? ink : "#FFFFFF")],
+                            }),
+                      ],
+                    }),
+                ),
+              }),
+          ),
+        }),
+      );
+    } else children.push(p("No matching evidence in the inspected sample."));
+    children.push(
+      p(coverage(s), 18, false, grey),
+      p("RECOMMENDED CHECK", 19, true, orange),
+      p(s.next),
+    );
+  }
+  children.push(
+    ...chapter(9, "Source index", "Method"),
+    p(scope(r)),
+    p("Commit   " + r.commit, 19, false, grey),
+    ...r.samples.map(anchor),
+  );
+  const doc = new Document({
+    creator: "ADA",
+    title: title + " — " + r.slug,
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: { left: 1250, right: 1250, top: 1300, bottom: 1250 },
+          },
+        },
+        headers: {
+          default: new Header({
+            children: [p("ADA    /    " + r.slug, 18, false, grey)],
+          }),
+        },
+        footers: {
+          default: new Footer({
+            children: [
+              new Paragraph({
+                children: [
+                  run(
+                    "DISCOVERY     /     " +
+                      r.commit.slice(0, 12) +
+                      "                                      ",
+                    18,
+                    false,
+                    grey,
+                  ),
+                  new TextRun({
+                    children: [
+                      PageNumber.CURRENT,
+                      "   /   ",
+                      PageNumber.TOTAL_PAGES,
+                    ],
+                    size: 18,
+                  }),
+                ],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
+  });
+  return Packer.toBlob(doc);
+}
+export async function exportReport(r: Report, format: string) {
+  const blob =
+    format === "PDF"
+      ? await pdf(r)
+      : format === "DOCX"
+        ? await word(r)
+        : new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download =
+    r.slug.replace("/", "-") +
+    "-discovery-" +
+    r.commit.slice(0, 8) +
+    "." +
+    format.toLowerCase();
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}

@@ -1,0 +1,733 @@
+import React, { useState, useEffect, useRef } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  ArrowUpRight,
+  ArrowRight,
+  ArrowDown,
+  ArrowLeft,
+  Sun,
+  Moon,
+  History,
+  SlidersHorizontal,
+  Check,
+  LoaderCircle,
+  ChevronDown,
+  FileText,
+  Download,
+  GitBranch,
+  Copy,
+  Link2,
+  Clock3,
+  Trash2,
+  ShieldCheck,
+  BookOpen,
+  Layers,
+  ScanLine,
+  AlertCircle,
+  Settings2,
+} from "lucide-react";
+import { repository } from "../lib/github.mjs";
+import { tasks } from "../lib/providers.mjs";
+import { order } from "../lib/analysis.mjs";
+import {
+  discover,
+  message,
+  mix,
+  source,
+  scope,
+  type Report,
+  type Settings,
+} from "./engine";
+import { Modal, Preferences } from "./Settings";
+import { Terrain } from "./Terrain";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "./style.css";
+
+function Github() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.24c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.09 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.66-.3-5.46-1.33-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.11-3.17 0 0 1.01-.33 3.3 1.23a11.4 11.4 0 0 1 6.02 0c2.29-1.56 3.3-1.23 3.3-1.23.65 1.65.24 2.87.11 3.17.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.93.43.37.81 1.1.81 2.23v3.29c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z" />
+    </svg>
+  );
+}
+const examples = ["vercel/next.js", "fastapi/fastapi", "expressjs/express"];
+const initial: Settings = {
+  cfg: { provider: "openai", url: "", key: "", model: "" },
+  enabled: false,
+  token: "",
+};
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function store(key: string, val: string) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    /* Storage may be disabled. */
+  }
+}
+function number(i: number) {
+  return String(i + 1).padStart(2, "0");
+}
+function Brand() {
+  return (
+    <span className="brand">
+      <img src="/ada.svg" alt="" />
+      ADA
+    </span>
+  );
+}
+function Workflow({ back }: { back: () => void }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const reveal = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries)
+          if (e.isIntersecting) e.target.classList.add("visible");
+      },
+      { threshold: 0.1 },
+    );
+    ref.current
+      ?.querySelectorAll("article")
+      .forEach((el) => reveal.observe(el));
+    return () => reveal.disconnect();
+  }, []);
+  return (
+    <section id="workflow" ref={ref} className="workflow wrap">
+      <div className="eyebrow">
+        <i />
+        How it works
+      </div>
+      <h2>
+        From source to report<span>.</span>
+      </h2>
+      <div className="columns">
+        {[
+          {
+            Icon: ScanLine,
+            title: "Map the repository",
+            copy: "Paste a GitHub URL. ADA pins the default branch to one commit, indexes its files and selects up to 24 for closer reading.",
+          },
+          {
+            Icon: Layers,
+            title: "Trace the architecture",
+            copy: "Run a source scan without a key, or connect a model for eight specialist reviews and an executive synthesis.",
+          },
+          {
+            Icon: BookOpen,
+            title: "Take the findings with you",
+            copy: "Check the evidence against GitHub, then share a formatted PDF, edit the Word document or export structured JSON.",
+          },
+        ].map(({ Icon, title, copy }, i) => (
+          <article style={{ transitionDelay: i * 90 + "ms" }} key={title}>
+            <div className="row apart">
+              <Icon />
+              <span className="mono">{number(i)}</span>
+            </div>
+            <h3>{title}</h3>
+            <p>{copy}</p>
+          </article>
+        ))}
+      </div>
+      <div className="privacy">
+        <ShieldCheck />
+        <p>
+          Keys stay in memory until you clear them or reload. AI analysis sends
+          sampled code to your chosen provider. Only public repository names
+          enter local history.
+        </p>
+      </div>
+      <footer className="row apart">
+        <Brand />
+        <button className="textButton" onClick={back}>
+          Back to discovery <ArrowUpRight />
+        </button>
+      </footer>
+    </section>
+  );
+}
+function Results({ r, back }: { r: Report; back: () => void }) {
+  const [index, select] = useState(0),
+    [menu, open] = useState(false),
+    [busy, setBusy] = useState(""),
+    [error, setError] = useState(""),
+    [copied, copy] = useState(false);
+  const section = r.sections[index],
+    failures = r.sections.filter((s) => s.error);
+  async function download(format: string) {
+    open(false);
+    setBusy(format);
+    setError("");
+    try {
+      const { exportReport } = await import("./export");
+      await exportReport(r, format);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy("");
+    }
+  }
+  function jump(i: number) {
+    select(i);
+    copy(false);
+    document.getElementById("reading")?.scrollIntoView({ block: "start" });
+  }
+  return (
+    <main className="wrap results enter">
+      <button className="textButton" onClick={back}>
+        <ArrowLeft />
+        New discovery
+      </button>
+      <div className="row apart reportTitle">
+        <div>
+          <div className="eyebrow">
+            <i />
+            Discovery report
+          </div>
+          <h1>{r.slug}</h1>
+          <div className="row muted mono">
+            <GitBranch />
+            {r.branch} · {r.commit.slice(0, 8)} · {r.date.slice(0, 10)}
+          </div>
+        </div>
+        <button
+          className="primary"
+          disabled={!!busy}
+          onClick={() => open(true)}
+        >
+          {busy ? <LoaderCircle className="spin" /> : <Download />}
+          {busy ? "Preparing " + busy : "Export report"}
+          <ChevronDown />
+        </button>
+      </div>
+      {menu && (
+        <Modal title="Export report" onClose={() => open(false)}>
+          <p className="muted">
+            Includes all nine sections and the source index.
+          </p>
+          {[
+            ["PDF", "Formatted report"],
+            ["DOCX", "Editable Word document"],
+            ["JSON", "Structured data"],
+          ].map(([fmt, label]) => (
+            <button
+              className="export row"
+              key={fmt}
+              onClick={() => download(fmt)}
+            >
+              <FileText />
+              <b>{fmt}</b>
+              {label}
+              <Download />
+            </button>
+          ))}
+        </Modal>
+      )}
+      <p className="coverage">{scope(r)}</p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {failures.length > 0 && (
+        <p role="alert" className="warning">
+          {failures.length} sections used source analysis after a model error.{" "}
+          {failures[0].error}
+        </p>
+      )}
+      <div className="reader" id="reading">
+        <aside aria-label="Report sections">
+          {r.sections.map((s, i) => (
+            <button
+              key={s.id}
+              aria-current={index === i ? "page" : undefined}
+              onClick={() => jump(i)}
+            >
+              <span className="mono">{number(i)}</span>
+              {s.title}
+            </button>
+          ))}
+        </aside>
+        <select
+          aria-label="Report section"
+          value={index}
+          onChange={(e) => jump(+e.target.value)}
+        >
+          {r.sections.map((s, i) => (
+            <option value={i} key={s.id}>
+              {number(i)} / {s.title}
+            </option>
+          ))}
+        </select>
+        <article className="reading enter" key={index}>
+          <div className="row apart">
+            <div className="eyebrow">
+              {number(index)} / {section.ai ? "AI analysis" : "Source analysis"}
+            </div>
+            <button
+              className="textButton"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(section.summary);
+                  copy(true);
+                } catch {
+                  setError(
+                    "Clipboard unavailable. Select the text to copy it.",
+                  );
+                }
+              }}
+            >
+              {copied ? <Check /> : <Copy />}
+              {copied ? "Copied" : "Copy summary"}
+            </button>
+          </div>
+          <h2>{section.title}</h2>
+          <p>{section.summary}</p>
+          {!index && mix(r).length > 0 && (
+            <div className="languages">
+              <div className="eyebrow">Source files by language</div>
+              <div className="bar">
+                {mix(r).map((m) => (
+                  <div
+                    key={m.name}
+                    style={{ width: m.share * 100 + "%", background: m.color }}
+                  />
+                ))}
+              </div>
+              <div className="row">
+                {mix(r).map((m) => (
+                  <span className="row" key={m.name}>
+                    <i style={{ background: m.color, boxShadow: "none" }} />
+                    {m.name} · {m.count}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {section.findings.map((f, i) => (
+            <div className="finding" key={i}>
+              <h3>{f.title}</h3>
+              <p>{f.detail}</p>
+              <p>
+                <b>Next step</b> {f.action}
+              </p>
+              <a href={source(r, f.source)} target="_blank" rel="noreferrer">
+                {f.source} ↗
+              </a>
+            </div>
+          ))}
+          <h3>Repository evidence</h3>
+          {section.items.length ? (
+            <table>
+              <thead>
+                <tr>
+                  {[...section.head, ...(index ? ["Source"] : [])].map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {section.items.map((row, i) => (
+                  <tr key={i}>
+                    {row.map((v, k) => (
+                      <td key={k}>
+                        {k === 2 ? (
+                          <a
+                            href={source(r, v)}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {v} ↗
+                          </a>
+                        ) : (
+                          v
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="muted">No matching evidence in this sample.</p>
+          )}
+          {section.count > section.items.length && (
+            <small>
+              Showing {section.items.length} of {section.count} references.
+            </small>
+          )}
+          <div className="next">
+            <b>Recommended check</b>
+            <p>{section.next}</p>
+          </div>
+          {!index && (
+            <details>
+              <summary>
+                <Link2 />
+                Sampled files ({r.samples.length})
+              </summary>
+              {r.samples.map((p) => (
+                <a
+                  className="source"
+                  key={p}
+                  href={source(r, p)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {p} ↗
+                </a>
+              ))}
+            </details>
+          )}
+          {index < 8 && (
+            <button className="textButton" onClick={() => jump(index + 1)}>
+              Next · {r.sections[index + 1].title}
+              <ArrowRight />
+            </button>
+          )}
+        </article>
+      </div>
+    </main>
+  );
+}
+function App() {
+  const [settings, save] = useState(initial),
+    [modal, show] = useState(""),
+    [repo, change] = useState(""),
+    [error, warn] = useState(""),
+    [dark, theme] = useState(stored("ada-theme") === "dark");
+  const [history, remember] = useState<string[]>(() => {
+    try {
+      return (JSON.parse(stored("ada-history") || "[]") as string[]).map(
+        repository,
+      );
+    } catch {
+      return [];
+    }
+  });
+  const [running, run] = useState(false),
+    [report, setReport] = useState<Report | null>(null),
+    [steps, mark] = useState<Record<string, string>>({});
+  const active = useRef<AbortController | null>(null),
+    entry = useRef<HTMLInputElement>(null);
+  const home = !running && !report;
+  function top() {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  function back() {
+    active.current?.abort();
+    active.current = null;
+    run(false);
+    setReport(null);
+    warn("");
+    top();
+  }
+  function choose(s: string) {
+    show("");
+    back();
+    change("https://github.com/" + s);
+    requestAnimationFrame(() => entry.current?.focus());
+  }
+  function recent(items: string[]) {
+    remember(items);
+    store("ada-history", JSON.stringify(items));
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        !modal &&
+        home &&
+        e.key === "/" &&
+        document.activeElement !== entry.current
+      ) {
+        e.preventDefault();
+        entry.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [home, modal]);
+  useEffect(() => {
+    if (!running) return;
+    const guard = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [running]);
+  async function start() {
+    if (running) return;
+    try {
+      repository(repo);
+    } catch (e) {
+      warn(message(e));
+      entry.current?.focus();
+      return;
+    }
+    if (!navigator.onLine) {
+      warn("You’re offline. Reconnect to reach GitHub.");
+      return;
+    }
+    warn("");
+    mark({});
+    run(true);
+    top();
+    const controller = (active.current = new AbortController());
+    try {
+      const result = await discover(
+        repo,
+        settings,
+        controller.signal,
+        (id, s) => {
+          if (!controller.signal.aborted)
+            mark((prev) => ({ ...prev, [id]: s }));
+        },
+      );
+      if (controller.signal.aborted) return;
+      if (!result.private)
+        recent(
+          [result.slug, ...history.filter((h) => h !== result.slug)].slice(
+            0,
+            8,
+          ),
+        );
+      setReport(result);
+      top();
+    } catch (e) {
+      if (!controller.signal.aborted) warn(message(e));
+    } finally {
+      if (active.current === controller) {
+        run(false);
+        active.current = null;
+      }
+    }
+  }
+  const done = Object.values(steps).filter(
+    (x) => x === "done" || x === "fallback",
+  ).length;
+  return (
+    <div className={"app" + (dark ? " dark" : "")}>
+      <header>
+        <nav className="row apart">
+          <button
+            className="logo"
+            aria-label="ADA home"
+            onClick={back}
+            disabled={running}
+          >
+            <Brand />
+          </button>
+          <div className="navlinks row">
+            {home && (
+              <a className="textButton how" href="#workflow">
+                How it works
+              </a>
+            )}
+            <button
+              className="textButton"
+              aria-label="History"
+              onClick={() => show("history")}
+              disabled={running}
+            >
+              <History />
+              <span>History</span>
+            </button>
+            <span className="divide" />
+            <button
+              className="icon"
+              aria-label={dark ? "Light mode" : "Dark mode"}
+              onClick={() => {
+                theme(!dark);
+                store("ada-theme", dark ? "light" : "dark");
+              }}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
+            <button
+              className="secondary"
+              onClick={() => show("settings")}
+              disabled={running}
+            >
+              <SlidersHorizontal />
+              <span>Model settings</span>
+              {settings.enabled && <i />}
+            </button>
+          </div>
+        </nav>
+      </header>
+      {home && (
+        <main className="enter">
+          <section className="hero">
+            <div className="grid" aria-hidden="true" />
+            <Terrain />
+            <div className="center">
+              <div className="eyebrow">
+                <i />
+                Application Discovery Agent
+              </div>
+              <h1>
+                Understand any
+                <br />
+                <em>
+                  repository<span>.</span>
+                </em>
+              </h1>
+              <p className="lede">
+                Turn a GitHub repository into a detailed report on architecture,
+                <br className="wide" /> dependencies, security, and more.
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  start();
+                }}
+              >
+                <div className="entry row">
+                  <Github />
+                  <input
+                    ref={entry}
+                    aria-label="GitHub repository URL"
+                    value={repo}
+                    placeholder="Paste a GitHub repository URL"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      warn("");
+                      change(e.target.value);
+                    }}
+                  />
+                  <button className="primary">
+                    Analyze <ArrowRight />
+                  </button>
+                </div>
+                {error && (
+                  <p className="error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <div className="examples row">
+                  <span>Try an example</span>
+                  {examples.map((s, i) => (
+                    <button type="button" key={s} onClick={() => choose(s)}>
+                      <span className={"badge b" + i}>
+                        {["N", "ϟ", "ex"][i]}
+                      </span>
+                      {s.split("/")[1]}
+                    </button>
+                  ))}
+                </div>
+                {settings.enabled && (
+                  <button
+                    type="button"
+                    className="textButton connected"
+                    onClick={() => show("settings")}
+                  >
+                    <Settings2 />
+                    {settings.cfg.model}
+                  </button>
+                )}
+              </form>
+            </div>
+            <a
+              className="scroll"
+              href="#workflow"
+              aria-label="Explore how it works"
+            >
+              <ArrowDown />
+            </a>
+          </section>
+          <Workflow back={back} />
+        </main>
+      )}
+      {running && (
+        <main className="run enter">
+          <div className="row apart">
+            <div className="eyebrow">
+              <i />
+              Discovery in progress
+            </div>
+            <span className="mono">{done * 10}%</span>
+          </div>
+          <h1>{repository(repo)}</h1>
+          <progress value={done} max={10} />
+          <div aria-live="polite">
+            {["repo", ...order.slice(1), "overview"].map((id, i) => (
+              <div className={"step row " + steps[id]} key={id}>
+                <span className="mono">{number(i)}</span>
+                {id === "repo"
+                  ? "Repository mapping"
+                  : tasks[id as keyof typeof tasks][0]}
+                <span />
+                {steps[id] === "active" ? (
+                  <LoaderCircle aria-label="Analyzing" className="spin" />
+                ) : steps[id] === "done" ? (
+                  <Check aria-label="Complete" />
+                ) : steps[id] === "fallback" ? (
+                  <AlertCircle aria-label="Source fallback" />
+                ) : (
+                  <Clock3 aria-label="Waiting" />
+                )}
+              </div>
+            ))}
+          </div>
+          <div className="row apart actions">
+            <small>Keep this tab open during discovery.</small>
+            <button className="secondary" onClick={back}>
+              Cancel
+            </button>
+          </div>
+        </main>
+      )}
+      {report && <Results r={report} back={back} />}
+      {modal === "history" && (
+        <Modal title="Recent repositories" onClose={() => show("")}>
+          <p className="muted">
+            {history.length
+              ? "Select a public repository to analyze it again."
+              : "Public repositories you analyze will appear here on this device."}
+          </p>
+          {history.map((s) => (
+            <button className="export row" key={s} onClick={() => choose(s)}>
+              <Github />
+              {s}
+              <ArrowUpRight />
+            </button>
+          ))}
+          {!!history.length && (
+            <button className="textButton actions" onClick={() => recent([])}>
+              <Trash2 />
+              Clear history
+            </button>
+          )}
+        </Modal>
+      )}
+      {modal === "settings" && (
+        <Preferences
+          settings={settings}
+          close={() => show("")}
+          save={(s) => {
+            save(s);
+            show("");
+          }}
+        />
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);
