@@ -135,9 +135,10 @@ export function Preferences({
       <p className="muted">
         Keys stay in this tab’s memory. Reload to clear them.
       </p>
-      <label>
+      <label htmlFor="provider">
         Provider
         <select
+          id="provider"
           value={cfg.provider}
           onChange={(e) =>
             update({

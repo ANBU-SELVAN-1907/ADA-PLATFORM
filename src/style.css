@@ -281,7 +281,7 @@ nav {
   left: -2%;
   right: -2%;
   transform-origin: center bottom;
-  animation: drift 15s ease-in-out infinite alternate;
+
   mask-image: linear-gradient(
     to bottom,
     transparent,
@@ -808,11 +808,7 @@ th {
     transform: translateY(0);
   }
 }
-@keyframes drift {
-  to {
-    transform: translate3d(-1%, 0, 0) scale(1.024, 1.08);
-  }
-}
+
 @media (min-width: 1600px) {
   .terrain {
     height: 47%;

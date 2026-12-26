@@ -1,0 +1,447 @@
+.app {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --warm: oklch(69% 0.196 43);
+  --gold: oklch(80% 0.153 70);
+  --ember: oklch(60% 0.215 34);
+  --accent: #f2551d;
+  --rust: #a63a14;
+  --bloom: rgba(249, 121, 49, 0.094);
+  isolation: isolate;
+}
+.dark {
+  --bg: #141514;
+  --fg: #faf7f0;
+  --muted: #b8b6b0;
+  --paper: #212220;
+  --shade: #282925;
+  --accent: #ff8449;
+  --rust: #ff9865;
+  --bloom: rgba(253, 123, 52, 0.105);
+}
+.aura {
+  width: clamp(320px, 47vw, 750px);
+  aspect-ratio: 1;
+  border-radius: 100%;
+  background: radial-gradient(closest-side, var(--bloom), transparent);
+  position: fixed;
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+  opacity: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.65s;
+  will-change: transform;
+}
+.aura.lit {
+  opacity: 1;
+}
+.terrain.ambient {
+  position: fixed;
+  bottom: 0;
+  top: auto;
+  height: 50vh;
+  opacity: 0.19;
+  mask-image: linear-gradient(
+    to right,
+    #000,
+    transparent 21%,
+    transparent 79%,
+    #000
+  );
+}
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 10;
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(95deg, var(--gold), var(--warm), var(--ember));
+}
+.hero .center {
+  transform: translate3d(0, var(--offset, 0px), 0);
+  opacity: var(--fade, 1);
+}
+.grid {
+  transform: translateY(calc(var(--offset, 0px) * 0.43));
+}
+.app:has(dialog[open]) .aura {
+  opacity: 0;
+}
+.eyebrow i {
+  position: relative;
+}
+.eyebrow i:before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  animation: ping 3.6s ease-out infinite;
+}
+@keyframes ping {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  26% {
+    opacity: 0.6;
+  }
+  65%,
+  100% {
+    opacity: 0;
+    transform: scale(2.5);
+  }
+}
+.primary,
+.secondary,
+.examples button,
+aside button,
+.export,
+.icon {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.scroll {
+  isolation: isolate;
+  overflow: hidden;
+}
+.primary {
+  transition:
+    background 0.3s,
+    color 0.3s,
+    transform 0.32s var(--ease),
+    box-shadow 0.32s var(--ease);
+}
+.primary:before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  background: linear-gradient(112deg, #ff9753, #ff702f 45%, #ff672e);
+  transform: translateY(105%);
+  transition: transform 0.38s var(--ease);
+  border-radius: 50% 50% 0 0;
+}
+.primary:hover:not(:disabled) {
+  color: #201712;
+  background: var(--fg);
+  box-shadow: 0 7px 22px -8px #ef582768;
+}
+.primary:hover:not(:disabled):before {
+  transform: translateY(0);
+  border-radius: 0;
+}
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled),
+.examples button:active,
+.icon:active,
+.scroll:active {
+  transform: scale(0.951);
+}
+:is(
+    .primary,
+    .secondary,
+    .examples button,
+    aside button,
+    .export,
+    .icon,
+    .scroll
+  ).tapped:after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  left: var(--tap-x);
+  top: var(--tap-y);
+  width: 210%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(
+    closest-side,
+    #ffad66aa,
+    #fe78342e 75%,
+    transparent
+  );
+  border-radius: 50%;
+  animation: ink 0.58s var(--ease) both;
+}
+@keyframes ink {
+  from {
+    transform: scale(0.025);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+:where(
+    .textButton,
+    .secondary,
+    .icon,
+    .logo,
+    .export,
+    .columns article,
+    .entry,
+    .examples,
+    .scroll
+  )
+  :is(svg, img, .badge) {
+  transition:
+    transform 0.38s var(--ease),
+    color 0.28s,
+    scale 0.38s var(--ease),
+    rotate 0.45s var(--ease);
+}
+.logo:hover img {
+  transform: translateY(-2px) rotate(-7deg);
+}
+.navlinks .icon:hover svg {
+  rotate: 30deg;
+  scale: 1.12;
+}
+.navlinks .textButton:hover svg {
+  rotate: -45deg;
+}
+.navlinks .secondary:hover svg {
+  rotate: 180deg;
+  color: var(--rust);
+}
+.icon[aria-label="Close"]:hover svg {
+  rotate: 90deg;
+}
+.examples button:hover .badge {
+  rotate: -9deg;
+  scale: 1.09;
+}
+.entry:focus-within > svg {
+  scale: 1.11;
+  rotate: -8deg;
+}
+.entry:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--accent) 33%, var(--line));
+  box-shadow:
+    0 0 0 5px #ff671305,
+    0 12px 27px -12px #46260a33;
+}
+.export:hover svg:last-child,
+.scroll:hover svg {
+  transform: translateY(3px);
+  color: var(--rust);
+}
+.columns article {
+  position: relative;
+}
+.columns article:before {
+  position: absolute;
+  content: "";
+  top: -1px;
+  height: 1px;
+  left: 0;
+  right: 0;
+  transform-origin: left;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.55s var(--ease);
+}
+.columns article:hover:before {
+  transform: scaleX(1);
+}
+.columns article:hover svg {
+  scale: 1.13;
+  rotate: -6deg;
+}
+.columns article:hover .mono {
+  color: var(--rust);
+}
+.textButton.how {
+  position: relative;
+}
+.textButton.how:before {
+  position: absolute;
+  content: "";
+  bottom: -4px;
+  height: 1px;
+  background: var(--accent);
+  left: 0;
+  right: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.32s var(--ease);
+}
+.textButton.how:hover:before {
+  transform: scaleX(1);
+}
+aside button:hover .mono {
+  color: var(--rust);
+  transform: translateX(2px);
+}
+aside button .mono {
+  transition:
+    transform 0.3s var(--ease),
+    color 0.2s;
+}
+tbody tr {
+  transition: background 0.25s;
+}
+tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.step {
+  transition:
+    background 0.3s,
+    color 0.3s,
+    padding 0.35s var(--ease);
+}
+.step.active {
+  background: linear-gradient(to right, transparent, #ff79200e, transparent);
+  padding-inline: 10px;
+}
+.step.done svg {
+  animation: check 0.42s var(--ease);
+}
+@keyframes check {
+  from {
+    scale: 0.5;
+    rotate: -22deg;
+    opacity: 0.2;
+  }
+  to {
+    scale: 1;
+    rotate: 0deg;
+    opacity: 1;
+  }
+}
+.eyebrow,
+.center h1,
+.center .lede,
+.center form,
+.examples,
+.sheet > *:not(:first-child),
+.next,
+.error,
+.success,
+details[open] > :not(summary) {
+  animation: rise 0.56s var(--ease) both;
+}
+.center h1 {
+  animation-delay: 0.045s;
+}
+.center .lede {
+  animation-delay: 0.095s;
+}
+.center form {
+  animation-delay: 0.14s;
+}
+.examples {
+  animation-delay: 0.18s;
+}
+.sheet > *:not(:first-child) {
+  animation-duration: 0.33s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.languages .bar {
+  animation: spread 0.7s var(--ease) both;
+  transform-origin: left;
+}
+@keyframes spread {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+dialog::backdrop {
+  animation: shade 0.28s ease-out;
+}
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition * {
+    transition: none !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-new(root) {
+    animation: unveil 0.53s var(--ease-root, cubic-bezier(0.4, 0, 0.15, 1)) both;
+  }
+  @keyframes unveil {
+    from {
+      clip-path: circle(0 at var(--theme-x) var(--theme-y));
+    }
+    to {
+      clip-path: circle(var(--radius) at var(--theme-x) var(--theme-y));
+    }
+  }
+  @supports (animation-timeline: view()) {
+    .workflow h2,
+    .privacy,
+    .finding,
+    .reading .next {
+      animation: arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 83%;
+    }
+    @keyframes arrive {
+      from {
+        opacity: 0.1;
+        transform: translateY(18px);
+      }
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  }
+}
+@media (max-width: 720px) {
+  .terrain.ambient {
+    opacity: 0.12;
+  }
+  .examples button {
+    min-height: 36px;
+  }
+  .navlinks .textButton {
+    min-height: 38px;
+    min-width: 33px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aura {
+    display: none;
+  }
+  .tapped:after {
+    display: none;
+  }
+  .center,
+  .grid {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

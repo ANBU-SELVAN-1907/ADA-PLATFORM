@@ -42,6 +42,8 @@ import { Modal, Preferences } from "./Settings";
 import { Terrain } from "./Terrain";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
+import "./motion.css";
+import { Motion, switchTheme } from "./Motion";
 
 function Github() {
   return (
@@ -518,6 +520,8 @@ function App() {
   ).length;
   return (
     <div className={"app" + (dark ? " dark" : "")}>
+      <Motion />
+      {!home && <Terrain dark={dark} ambient />}
       <header>
         <nav className="row apart">
           <button
@@ -547,10 +551,12 @@ function App() {
             <button
               className="icon"
               aria-label={dark ? "Light mode" : "Dark mode"}
-              onClick={() => {
-                theme(!dark);
-                store("ada-theme", dark ? "light" : "dark");
-              }}
+              onClick={(e) =>
+                switchTheme(e, () => {
+                  theme(!dark);
+                  store("ada-theme", dark ? "light" : "dark");
+                })
+              }
             >
               {dark ? <Sun /> : <Moon />}
             </button>
@@ -570,7 +576,7 @@ function App() {
         <main className="enter">
           <section className="hero">
             <div className="grid" aria-hidden="true" />
-            <Terrain />
+            <Terrain dark={dark} />
             <div className="center">
               <div className="eyebrow">
                 <i />
@@ -648,7 +654,17 @@ function App() {
               <ArrowDown />
             </a>
           </section>
-          <Workflow back={back} />
+          <Workflow
+            back={() => {
+              window.scrollTo({ top: 0, behavior: "auto" });
+              if (location.hash === "#workflow")
+                window.history.replaceState(
+                  null,
+                  "",
+                  location.pathname + location.search,
+                );
+            }}
+          />
         </main>
       )}
       {running && (
