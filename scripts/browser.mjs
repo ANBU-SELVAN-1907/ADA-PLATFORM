@@ -112,9 +112,17 @@ try {
     "queued",
   );
   release();
+  await p.locator("dialog input[type=checkbox]").check();
   await button("Start full review").click();
   await p.locator(".results").waitFor();
   assert.equal(calls, 11);
+  assert.ok(
+    await p.evaluate(async () =>
+      (await indexedDB.databases()).some(
+        (db) => db.name === "ada-public-progress",
+      ),
+    ),
+  );
   await p.locator(".handoff summary").click();
   assert.equal(await p.locator(".handoff section").count(), 5);
   await p.locator(".handoff summary").click();

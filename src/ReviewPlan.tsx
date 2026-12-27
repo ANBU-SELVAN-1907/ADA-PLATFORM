@@ -76,7 +76,7 @@ export function ReviewPlan({
         <button className="textButton" onClick={cancel}>
           Cancel
         </button>
-        <button className="primary" onClick={() => answer({ go: true })}>
+        <button className="primary" onClick={() => answer({ go: true, save })}>
           Start full review
         </button>
       </div>
