@@ -107,6 +107,7 @@ test("comments, imports and presentation strings do not establish telemetry or a
     '// logger.info("hi")',
     'const caption = "Prometheus and OpenTelemetry"',
     '"- Health check /health"',
+    "level=logging.INFO,",
     "class Payload(BaseModel):",
     'logger.info("start")',
     '@app.get("/api/v1/health")',
@@ -114,9 +115,9 @@ test("comments, imports and presentation strings do not establish telemetry or a
   assert.deepEqual(
     anchors([{ path: "service.py", body }]).map((a) => [a.label, a.line]),
     [
-      ["Input validation", 5],
-      ["Logged event", 6],
-      ["Health check", 7],
+      ["Input validation", 6],
+      ["Logged event", 7],
+      ["Health check", 8],
     ],
   );
 });
