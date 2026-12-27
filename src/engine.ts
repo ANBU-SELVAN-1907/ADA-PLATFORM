@@ -1,3 +1,4 @@
+import type { anchors, handoff } from "../lib/handoff.mjs";
 import { snapshot, repository, limited } from "../lib/github.mjs";
 import { orchestrate } from "../lib/orchestrator.mjs";
 import {
@@ -33,8 +34,10 @@ export type Section = {
     source: string;
     line?: number;
     action: string;
+    test?: string;
   }[];
   ai: boolean;
+  durationMs?: number;
   error?: string;
 };
 export type Report = {
@@ -50,6 +53,9 @@ export type Report = {
   attempted: number;
   model: string;
   sections: Section[];
+  signals?: ReturnType<typeof anchors>;
+  handoff?: ReturnType<typeof handoff>;
+  calls?: number;
   private: boolean;
 };
 export function source(r: Report, path: string, line?: number) {
@@ -161,20 +167,24 @@ async function cloudDiscovery(
   signal: AbortSignal,
   step: Step,
 ): Promise<Report> {
-  const { token, cfg, allowPrivate } = settings;
+  const { token, cfg, allowPrivate, enabled } = settings;
   const reply = await fetch("/api/discovery", {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json" },
     cache: "no-store",
     redirect: "error",
-    body: JSON.stringify({
-      action: "discover",
-      repo,
-      token,
-      cfg,
-      allowPrivate,
-    }),
+    body: JSON.stringify(
+      !enabled
+        ? { action: "source", repo, token }
+        : {
+            action: "discover",
+            repo,
+            token,
+            cfg,
+            allowPrivate,
+          },
+    ),
   });
   if (!reply.ok || !reply.body)
     throw Error(
@@ -196,6 +206,11 @@ async function cloudDiscovery(
       for (const row of rows) {
         if (!row) continue;
         const event = JSON.parse(row);
+        if (event.type === "files")
+          step(
+            "files",
+            event.completed + " of " + event.total + " files checked",
+          );
         if (event.type === "step") step(event.task, event.status);
         if (event.type === "error") throw Error(event.error);
         if (event.type === "report") return event.report;
@@ -219,12 +234,19 @@ export async function discover(
     return cloudDiscovery(repo, settings, signal, step);
   let data: Awaited<ReturnType<typeof snapshot>>;
   try {
+    if (!enabled) return await cloudDiscovery(repo, settings, signal, step);
     data = await api({ action: "snapshot", repo, token }, signal);
   } catch (e) {
     signal.throwIfAborted();
     if (token || !/GitHub rate|temporarily|upstream|timed out/.test(message(e)))
       throw e;
-    data = await snapshot(repo, "", signal);
+    data = await snapshot(
+      repo,
+      "",
+      signal,
+      (completed: number, total: number) =>
+        step("files", completed + " of " + total + " files checked"),
+    );
   }
   signal.throwIfAborted();
   step("repo", "done");

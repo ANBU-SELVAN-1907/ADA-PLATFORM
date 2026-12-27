@@ -36,6 +36,7 @@ const repo = {
     .regex(/^[!-~]*$/),
 };
 const schema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("source"), ...repo }),
   z.strictObject({ action: z.literal("snapshot"), ...repo }),
   z.strictObject({
     action: z.literal("discover"),
@@ -161,7 +162,7 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
         : fail(400, "Check the repository, provider, key and model settings.");
     }
     const { action, cfg } = data;
-    const analysis = action === "discover";
+    const analysis = action === "discover" || action === "source";
     if (!allow(ip, analysis ? 17 : action === "snapshot" ? 9 : 1))
       return busy();
     if ((active.get(ip) || 0) >= 3 || running >= 24) return busy();
@@ -193,12 +194,14 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
         "Content-Type": "application/x-ndjson; charset=utf-8",
         "X-Accel-Buffering": "no",
       });
+      res.flushHeaders?.();
       step("repo", "active");
       heartbeat = setInterval(() => emit({ type: "keepalive" }), 12000);
       const snapshotData = await load(
         data.repo,
         data.token,
         AbortSignal.any([signal, AbortSignal.timeout(50000)]),
+        (completed, total) => emit({ type: "files", completed, total }),
       );
       signal.throwIfAborted();
       step("repo", "done");
@@ -206,7 +209,7 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
         data: snapshotData,
         signal,
         step,
-        model: cfg.model,
+        model: cfg?.model ?? "",
         allowPrivate: data.allowPrivate,
         invoke: async (task, ctx, limit) => {
           const value = await transport(

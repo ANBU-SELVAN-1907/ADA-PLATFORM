@@ -294,19 +294,6 @@ tbody tr {
 tbody tr:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
-.step {
-  transition:
-    background 0.3s,
-    color 0.3s,
-    padding 0.35s var(--ease);
-}
-.step.active {
-  background: linear-gradient(to right, transparent, #ff79200e, transparent);
-  padding-inline: 10px;
-}
-.step.done svg {
-  animation: check 0.42s var(--ease);
-}
 @keyframes check {
   from {
     scale: 0.5;

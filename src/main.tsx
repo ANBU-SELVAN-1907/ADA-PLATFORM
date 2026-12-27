@@ -1,3 +1,5 @@
+import { Handoff } from "./Handoff";
+import { Downloads } from "./Downloads";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -10,25 +12,19 @@ import {
   History,
   SlidersHorizontal,
   Check,
-  LoaderCircle,
-  ChevronDown,
-  FileText,
-  Download,
   GitBranch,
   Copy,
   Link2,
-  Clock3,
   Trash2,
   ShieldCheck,
   BookOpen,
   Layers,
   ScanLine,
-  AlertCircle,
   Settings2,
   Mail,
 } from "lucide-react";
 import { repository } from "../lib/github.mjs";
-import { tasks } from "../lib/providers.mjs";
+
 import {
   discover,
   message,
@@ -39,12 +35,13 @@ import {
   type Settings,
 } from "./engine";
 import { Modal, Preferences } from "./Settings";
-import { pipelineOrder } from "../lib/orchestrator.mjs";
+import { Pipeline } from "./Pipeline";
 import { scrollPage } from "./scroll";
 import { Terrain } from "./Terrain";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
 import "./motion.css";
+import "./pipeline.css";
 import { Motion, switchTheme } from "./Motion";
 
 function Github() {
@@ -233,25 +230,10 @@ function Footer({ home }: { home: boolean }) {
 }
 function Results({ r, back }: { r: Report; back: () => void }) {
   const [index, select] = useState(0),
-    [menu, open] = useState(false),
-    [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [copied, copy] = useState(false);
   const section = r.sections[index],
     failures = r.sections.filter((s) => s.error);
-  async function download(format: string) {
-    open(false);
-    setBusy(format);
-    setError("");
-    try {
-      const { exportReport } = await import("./export");
-      await exportReport(r, format);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy("");
-    }
-  }
   function jump(i: number) {
     select(i);
     copy(false);
@@ -278,39 +260,8 @@ function Results({ r, back }: { r: Report; back: () => void }) {
             {r.branch} · {r.commit.slice(0, 8)} · {r.date.slice(0, 10)}
           </div>
         </div>
-        <button
-          className="primary"
-          disabled={!!busy}
-          onClick={() => open(true)}
-        >
-          {busy ? <LoaderCircle className="spin" /> : <Download />}
-          {busy ? "Preparing " + busy : "Export report"}
-          <ChevronDown />
-        </button>
+        <Downloads r={r} />
       </div>
-      {menu && (
-        <Modal title="Export report" onClose={() => open(false)}>
-          <p className="muted">
-            Includes all nine sections and the source index.
-          </p>
-          {[
-            ["PDF", "Formatted report"],
-            ["DOCX", "Editable Word document"],
-            ["JSON", "Structured data"],
-          ].map(([fmt, label]) => (
-            <button
-              className="export row"
-              key={fmt}
-              onClick={() => download(fmt)}
-            >
-              <FileText />
-              <b>{fmt}</b>
-              {label}
-              <Download />
-            </button>
-          ))}
-        </Modal>
-      )}
       <p className="coverage">{scope(r)}</p>
       {error && (
         <p className="error" role="alert">
@@ -323,6 +274,7 @@ function Results({ r, back }: { r: Report; back: () => void }) {
           {failures[0].error}
         </p>
       )}
+      <Handoff r={r} />
       <div className="reader" id="reading">
         <aside aria-label="Report sections">
           {r.sections.map((s, i) => (
@@ -399,6 +351,11 @@ function Results({ r, back }: { r: Report; back: () => void }) {
               <p>
                 <b>Next step</b> {f.action}
               </p>
+              {f.test && (
+                <p>
+                  <b>Acceptance test</b> {f.test}
+                </p>
+              )}
               <a
                 href={source(r, f.source, f.line)}
                 target="_blank"
@@ -499,6 +456,7 @@ function App() {
     }
   });
   const [running, run] = useState(false),
+    [ready, finish] = useState(false),
     [report, setReport] = useState<Report | null>(null),
     [steps, mark] = useState<Record<string, string>>({});
   const active = useRef<AbortController | null>(null),
@@ -563,7 +521,8 @@ function App() {
       return;
     }
     warn("");
-    mark({});
+    finish(false);
+    mark({ repo: "active" });
     run(true);
     top();
     const controller = (active.current = new AbortController());
@@ -585,6 +544,10 @@ function App() {
             8,
           ),
         );
+      finish(true);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        await new Promise((resolve) => setTimeout(resolve, 780));
+      if (controller.signal.aborted) return;
       setReport(result);
       top();
     } catch (e) {
@@ -596,63 +559,62 @@ function App() {
       }
     }
   }
-  const done = Object.values(steps).filter(
-    (x) => x === "done" || x === "fallback",
-  ).length;
   return (
     <div className={"app" + (dark ? " dark" : "")}>
       <Motion />
-      {!home && <Terrain dark={dark} ambient />}
-      <header>
-        <nav className="row apart">
-          <button
-            className="logo"
-            aria-label="ADA home"
-            onClick={back}
-            disabled={running}
-          >
-            <Brand />
-          </button>
-          <div className="navlinks row">
-            {home && (
-              <a className="textButton how" href="#workflow">
-                How it works
-              </a>
-            )}
+      {report && <Terrain dark={dark} ambient green />}
+      {!running && (
+        <header>
+          <nav className="row apart">
             <button
-              className="textButton"
-              aria-label="History"
-              onClick={() => show("history")}
+              className="logo"
+              aria-label="ADA home"
+              onClick={back}
               disabled={running}
             >
-              <History />
-              <span>History</span>
+              <Brand />
             </button>
-            <span className="divide" />
-            <button
-              className="icon"
-              aria-label={dark ? "Light mode" : "Dark mode"}
-              onClick={(e) =>
-                switchTheme(e, () => {
-                  theme(!dark);
-                  store("ada-theme", dark ? "light" : "dark");
-                })
-              }
-            >
-              {dark ? <Sun /> : <Moon />}
-            </button>
-            <button
-              className="secondary"
-              onClick={() => show("settings")}
-              disabled={running}
-            >
-              <SlidersHorizontal />
-              <span>Model settings</span>
-              {settings.enabled && <i />}
-            </button>
-          </div>
-        </nav>
-      </header>
+            <div className="navlinks row">
+              {home && (
+                <a className="textButton how" href="#workflow">
+                  How it works
+                </a>
+              )}
+              <button
+                className="textButton"
+                aria-label="History"
+                onClick={() => show("history")}
+                disabled={running}
+              >
+                <History />
+                <span>History</span>
+              </button>
+              <span className="divide" />
+              <button
+                className="icon"
+                aria-label={dark ? "Light mode" : "Dark mode"}
+                onClick={(e) =>
+                  switchTheme(e, () => {
+                    theme(!dark);
+                    store("ada-theme", dark ? "light" : "dark");
+                  })
+                }
+              >
+                {dark ? <Sun /> : <Moon />}
+              </button>
+              <button
+                className="secondary"
+                onClick={() => show("settings")}
+                disabled={running}
+              >
+                <SlidersHorizontal />
+                <span>Model settings</span>
+                {settings.enabled && <i />}
+              </button>
+            </div>
+          </nav>
+        </header>
+      )}
       {home && (
         <main className="enter">
           <section className="hero">
@@ -739,43 +701,13 @@ function App() {
         </main>
       )}
       {running && (
-        <main className="run enter">
-          <div className="row apart">
-            <div className="eyebrow">
-              <i />
-              Discovery in progress
-            </div>
-            <span className="mono">{done * 10}%</span>
-          </div>
-          <h1>{repository(repo)}</h1>
-          <progress value={done} max={10} />
-          <div aria-live="polite">
-            {["repo", ...pipelineOrder].map((id, i) => (
-              <div className={"step row " + steps[id]} key={id}>
-                <span className="mono">{number(i)}</span>
-                {id === "repo"
-                  ? "Repository mapping"
-                  : tasks[id as keyof typeof tasks][0]}
-                <span />
-                {steps[id] === "active" ? (
-                  <LoaderCircle aria-label="Analyzing" className="spin" />
-                ) : steps[id] === "done" ? (
-                  <Check aria-label="Complete" />
-                ) : steps[id] === "fallback" ? (
-                  <AlertCircle aria-label="Source fallback" />
-                ) : (
-                  <Clock3 aria-label="Waiting" />
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="row apart actions">
-            <small>Keep this tab open during discovery.</small>
-            <button className="secondary" onClick={back}>
-              Cancel
-            </button>
-          </div>
-        </main>
+        <Pipeline
+          slug={repository(repo)}
+          steps={steps}
+          back={back}
+          ready={ready}
+          model={settings.enabled ? settings.cfg.model : ""}
+        />
       )}
       {report && <Results r={report} back={back} />}
       {!running && <Footer home={home} />}
