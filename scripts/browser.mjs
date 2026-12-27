@@ -57,34 +57,44 @@ try {
     date: "2026-01-02",
     license: "MIT",
   };
-  const { orchestrate } = await import("../lib/orchestrator.mjs");
-  const report = await orchestrate({
-    data: snap,
-    signal: new AbortController().signal,
-    model: "test-chat",
-    step() {},
-    invoke: async () => ({
-      summary: "Controlled test response.",
-      findings: [],
-    }),
-  });
-  let release;
+  let release,
+    calls = 0;
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  await p.route("**/api/discovery", async (route) => {
-    const body = route.request().postDataJSON();
-    assert.equal(body.action, "discover");
-    assert.equal(body.repo, snap.slug);
+  const context = p.context();
+  await context.route("https://api.github.com/**", async (route) => {
+    const url = route.request().url();
     await gate;
     await route.fulfill({
-      status: 200,
-      contentType: "application/x-ndjson",
-      body:
-        JSON.stringify({ type: "step", task: "repo", status: "done" }) +
-        "\n" +
-        JSON.stringify({ type: "report", report }) +
-        "\n",
+      json: url.endsWith("example/app")
+        ? { full_name: snap.slug, default_branch: snap.branch, private: false }
+        : url.includes("/commits?")
+          ? [{ sha: snap.commit }]
+          : {
+              tree: [
+                {
+                  path: "main.ts",
+                  type: "blob",
+                  size: snap.samples[0].body.length,
+                  sha: snap.commit,
+                },
+              ],
+            },
+    });
+  });
+  await context.route("https://raw.githubusercontent.com/**", (route) =>
+    route.fulfill({ body: snap.samples[0].body }),
+  );
+  await context.route("**/api/discovery", async (route) => {
+    const body = route.request().postDataJSON();
+    assert.equal(body.action, "review");
+    assert.equal(body.context.repo, snap.slug);
+    if (body.task !== "overview")
+      assert.equal(body.context.excerpts[0].text, snap.samples[0].body);
+    calls++;
+    await route.fulfill({
+      json: { summary: "Controlled test response", findings: [] },
     });
   });
   await p.locator(".entry input").fill(snap.slug);
@@ -102,7 +112,9 @@ try {
     "queued",
   );
   release();
+  await button("Start full review").click();
   await p.locator(".results").waitFor();
+  assert.equal(calls, 11);
   await p.locator(".handoff summary").click();
   assert.equal(await p.locator(".handoff section").count(), 5);
   await p.locator(".handoff summary").click();

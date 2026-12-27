@@ -1,6 +1,6 @@
 import type { anchors, handoff } from "../lib/handoff.mjs";
-import { snapshot, repository, limited } from "../lib/github.mjs";
-import { orchestrate } from "../lib/orchestrator.mjs";
+import { repository, limited } from "../lib/github.mjs";
+
 import {
   payload,
   interpret,
@@ -38,6 +38,7 @@ export type Section = {
   }[];
   ai: boolean;
   windows?: { path: string; startLine: number; endLine: number }[];
+  passes?: { pass: number; summary: string; durationMs: number }[];
   durationMs?: number;
   error?: string;
 };
@@ -63,6 +64,31 @@ export type Report = {
   }[];
   signals?: ReturnType<typeof anchors>;
   handoff?: ReturnType<typeof handoff>;
+  coverage?: {
+    receipts: {
+      path: string;
+      bytes: number;
+      redacted: boolean;
+      lines: number;
+      characters: number;
+    }[];
+    exceptions: { path: string; reason: string }[];
+    batches: {
+      pass: number;
+      completed: string[];
+      ranges: {
+        path: string;
+        startLine: number;
+        endLine: number;
+        offset: number;
+        characters: number;
+      }[];
+    }[];
+    redacted: number;
+    completed: number;
+    required: number;
+    restored: number;
+  };
   calls?: number;
   private: boolean;
 };
@@ -78,6 +104,25 @@ export function source(r: Report, path: string, line?: number) {
   );
 }
 export function scope(r: Report) {
+  const c = r.coverage;
+  if (c) {
+    return (
+      [
+        r.samples.length + " of " + r.total + " tracked files read as text",
+        c.exceptions.length + " unavailable or protected",
+        c.redacted + " files with redactions",
+        r.model
+          ? c.completed +
+            " of " +
+            c.required +
+            " specialist batches · " +
+            r.sections.filter((s) => s.ai && !s.error).length +
+            " of 11 sections complete with " +
+            r.model
+          : "Source analysis only",
+      ].join(" · ") + ". Verify interpretations against the linked files."
+    );
+  }
   return (
     (r.truncated ? "Partial tree. " : "") +
     r.total.toLocaleString("en-US") +
@@ -175,109 +220,4 @@ export async function modelCall(
     );
   }
   return api({ cfg, action, task, context }, timeout);
-}
-type Step = (
-  id: string,
-  status: string,
-  stats?: { files: number; durationMs?: number },
-) => void;
-async function cloudDiscovery(
-  repo: string,
-  settings: Settings,
-  signal: AbortSignal,
-  step: Step,
-): Promise<Report> {
-  const { token, cfg, allowPrivate, enabled } = settings;
-  const reply = await fetch("/api/discovery", {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json" },
-    cache: "no-store",
-    redirect: "error",
-    body: JSON.stringify(
-      !enabled
-        ? { action: "source", repo, token }
-        : {
-            action: "discover",
-            repo,
-            token,
-            cfg,
-            allowPrivate,
-          },
-    ),
-  });
-  if (!reply.ok || !reply.body)
-    throw Error(
-      (await reply.json().catch(() => null))?.error ||
-        "Discovery could not start. Please retry.",
-    );
-  const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
-  let pending = "",
-    size = 0;
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > 3000000)
-        throw Error("The report exceeded the response limit.");
-      const rows = (pending + value).split("\n");
-      pending = rows.pop()!;
-      for (const row of rows) {
-        if (!row) continue;
-        const event = JSON.parse(row);
-        if (event.type === "files")
-          step(
-            "files",
-            event.completed + " of " + event.total + " files checked",
-          );
-        if (event.type === "step") step(event.task, event.status, event.stats);
-        if (event.type === "error") throw Error(event.error);
-        if (event.type === "report") return event.report;
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  throw Error("Discovery was interrupted. Please retry.");
-}
-export async function discover(
-  input: string,
-  settings: Settings,
-  signal: AbortSignal,
-  step: Step,
-): Promise<Report> {
-  const repo = repository(input);
-  step("repo", "active");
-  const { cfg, token, enabled } = settings;
-  if (enabled && !isLocal(cfg))
-    return cloudDiscovery(repo, settings, signal, step);
-  let data: Awaited<ReturnType<typeof snapshot>>;
-  try {
-    if (!enabled) return await cloudDiscovery(repo, settings, signal, step);
-    data = await api({ action: "snapshot", repo, token }, signal);
-  } catch (e) {
-    signal.throwIfAborted();
-    if (token || !/GitHub rate|temporarily|upstream|timed out/.test(message(e)))
-      throw e;
-    data = await snapshot(
-      repo,
-      "",
-      signal,
-      (completed: number, total: number) =>
-        step("files", completed + " of " + total + " files checked"),
-    );
-  }
-  signal.throwIfAborted();
-  step("repo", "done");
-  const report = await orchestrate({
-    data,
-    model: enabled ? cfg.model : "",
-    allowPrivate: settings.allowPrivate,
-    step,
-    signal,
-    invoke: (task: string, ctx: unknown, timeout: AbortSignal) =>
-      modelCall(cfg, "agent", timeout, task, ctx),
-  });
-  return report as Report;
 }

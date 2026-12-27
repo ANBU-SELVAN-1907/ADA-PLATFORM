@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { snapshot, repository } from "../lib/github.mjs";
-import { orchestrate } from "../lib/orchestrator.mjs";
+import { tasks } from "../lib/providers.mjs";
+import { orchestrate, verified } from "../lib/orchestrator.mjs";
 import {
   validModelId,
   endpoint,
@@ -28,6 +29,35 @@ const config = z.strictObject({
     .regex(/^[^\x00-\x1f\x7f]*$/),
   url: z.string().trim().max(500),
 });
+const reviewSchema = z
+  .strictObject({
+    action: z.literal("review"),
+    task: z.enum(Object.keys(tasks)),
+    cfg: config,
+    context: z.strictObject({
+      repo: z.string().max(300),
+      commit: z.string().regex(/^[a-f0-9]{40,64}$/),
+      pass: z.number().int().positive(),
+      notes: z.string().max(30000),
+      excerpts: z
+        .array(
+          z.strictObject({
+            path: z.string().min(1).max(4096),
+            startLine: z.number().int().positive(),
+            offset: z.number().int().nonnegative(),
+            text: z.string().max(220000),
+          }),
+        )
+        .max(180),
+    }),
+  })
+  .refine(
+    ({ task, context }) =>
+      (task === "overview"
+        ? context.excerpts.length === 0
+        : context.excerpts.length > 0) &&
+      context.excerpts.reduce((sum, f) => sum + f.text.length, 0) <= 220000,
+  );
 const repo = {
   repo: z.string().min(3).max(300),
   token: z
@@ -60,7 +90,7 @@ export function limiter() {
     return (item.cost += weight) <= 72;
   };
 }
-async function read(req) {
+async function read(req, maxInput, review) {
   let data = req.body;
   if (data === undefined) {
     const chunks = [];
@@ -74,7 +104,7 @@ async function read(req) {
   }
   if (typeof data !== "string") data = JSON.stringify(data);
   if (Buffer.byteLength(data) > maxInput) throw new RangeError();
-  return schema.parse(JSON.parse(data));
+  return (review ? reviewSchema : schema).parse(JSON.parse(data));
 }
 function upstreamError(e) {
   if (e?.status) return statusMessage(e.status);
@@ -82,7 +112,7 @@ function upstreamError(e) {
     return "The provider timed out. Please retry.";
   if (
     e instanceof Error &&
-    /^(GitHub |This repository |Repository unavailable|Use the current GitHub|The response exceeds|Enter a GitHub|Enter your API base URL|Check the API base URL|Use a public HTTPS|The API hostname|Remove credentials|Provider response too large|This service does not list|No models returned|No text returned|Invalid provider response|Unable to connect to the provider)/.test(
+    /^(Use the full repository|GitHub |This repository |Repository unavailable|Use the current GitHub|The response exceeds|Enter a GitHub|Enter your API base URL|Check the API base URL|Use a public HTTPS|The API hostname|Remove credentials|Provider response too large|This service does not list|No models returned|No text returned|Invalid provider response|Unable to connect to the provider)/.test(
       e.message,
     )
   )
@@ -130,7 +160,9 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
       headers["content-encoding"]
     )
       return fail(415, "Expected an uncompressed JSON request.");
-    if (Number(headers["content-length"]) > maxInput)
+    const review = headers["x-ada-review"] === "1";
+    const size = review ? 2800000 : maxInput;
+    if (Number(headers["content-length"]) > size)
       return fail(413, "Request too large.");
     const ip = String(
       process.env.VERCEL
@@ -149,7 +181,8 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
     if (!allow(ip, 1)) return busy();
     let data;
     try {
-      data = await read(req);
+      data = await read(req, size, review);
+      if (review) repository(data.context.repo);
       if (data.repo) repository(data.repo);
       if (data.cfg) {
         endpoint(data.cfg);
@@ -173,7 +206,13 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
     const signal = AbortSignal.any([
       cancelled.signal,
       AbortSignal.timeout(
-        analysis ? 275000 : action === "snapshot" ? 80000 : 32000,
+        review
+          ? 105000
+          : analysis
+            ? 275000
+            : action === "snapshot"
+              ? 80000
+              : 32000,
       ),
     ]);
     let heartbeat;
@@ -184,6 +223,16 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
     const step = (task, status, stats) =>
       emit({ type: "step", task, status, stats });
     try {
+      if (review) {
+        const { task, context } = data;
+        const raw = await transport(
+          payload(cfg, "agent", context, task),
+          signal,
+        );
+        const parsed = interpret(cfg, "agent", raw, context);
+        verified(parsed, context);
+        return reply(200, parsed);
+      }
       if (action === "snapshot")
         return reply(200, await load(data.repo, data.token, signal));
       if (!analysis) {
@@ -205,6 +254,14 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
         (completed, total) => emit({ type: "files", completed, total }),
       );
       signal.throwIfAborted();
+      if (
+        cfg &&
+        snapshotData.samples.reduce((n, f) => n + f.body.length, 0) >
+          (cfg.provider === "gemini" ? 220000 : 32000)
+      )
+        throw Error(
+          "Use the full repository workflow in ADA for multi-batch analysis.",
+        );
       step("repo", "done");
       const report = await orchestrate({
         data: snapshotData,
@@ -229,7 +286,13 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
       if (res.headersSent) {
         emit({ type: "error", error, id });
         if (!res.destroyed) res.end();
-      } else fail(422, error);
+      } else
+        fail(
+          review && [400, 401, 402, 403, 404, 429].includes(e.status)
+            ? e.status
+            : 422,
+          error,
+        );
     } finally {
       clearInterval(heartbeat);
       running--;

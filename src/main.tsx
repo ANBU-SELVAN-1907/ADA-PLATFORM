@@ -1,3 +1,5 @@
+import { discover, type Question } from "./run";
+import { ReviewPlan } from "./ReviewPlan";
 import { Handoff } from "./Handoff";
 import { Downloads } from "./Downloads";
 import React, { useState, useEffect, useRef } from "react";
@@ -26,7 +28,6 @@ import {
 import { repository } from "../lib/github.mjs";
 
 import {
-  discover,
   message,
   mix,
   source,
@@ -117,7 +118,7 @@ function Workflow() {
           {
             Icon: ScanLine,
             title: "Map the repository",
-            copy: "Paste a GitHub URL. ADA pins the default branch to one commit, indexes its files and selects up to 64 for closer reading.",
+            copy: "Paste a GitHub URL. ADA pins the default branch to one commit, indexes the full tree and reads every available text file.",
           },
           {
             Icon: Layers,
@@ -144,8 +145,8 @@ function Workflow() {
         <ShieldCheck />
         <p>
           Keys stay in memory until you clear them or reload. AI analysis sends
-          sampled code to your chosen provider. Only public repository names
-          enter local history.
+          all readable text to your provider after redaction. Saving public
+          review progress on this device is optional.
         </p>
       </div>
     </section>
@@ -228,6 +229,44 @@ function Footer({ home }: { home: boolean }) {
     </footer>
   );
 }
+function Pages<T>({
+  rows,
+  render,
+}: {
+  rows: T[];
+  render: (item: T, index: number) => React.ReactNode;
+}) {
+  const [page, set] = useState(0);
+  const start = page * 100;
+  return (
+    <>
+      {rows.length > 100 && (
+        <div className="row apart">
+          <button
+            type="button"
+            className="textButton"
+            disabled={!page}
+            onClick={() => set(page - 1)}
+          >
+            Previous
+          </button>
+          <span>
+            {start + 1}–{Math.min(start + 100, rows.length)} / {rows.length}
+          </span>
+          <button
+            type="button"
+            className="textButton"
+            disabled={start + 100 >= rows.length}
+            onClick={() => set(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+      {rows.slice(start, start + 100).map((item, i) => render(item, start + i))}
+    </>
+  );
+}
 function Results({ r, back }: { r: Report; back: () => void }) {
   const [index, select] = useState(0),
     [error, setError] = useState(""),
@@ -263,6 +302,30 @@ function Results({ r, back }: { r: Report; back: () => void }) {
         <Downloads r={r} />
       </div>
       <p className="coverage">{scope(r)}</p>
+      {r.coverage && (
+        <details className="source-ledger">
+          <summary>
+            Coverage by batch · {r.calls} model requests · {r.coverage.restored}{" "}
+            restored
+          </summary>
+          {r.coverage.batches.map((b) => (
+            <p key={b.pass}>
+              Batch {b.pass} · {b.ranges.length} file segments{" "}
+              {r.model ? " · " + b.completed.length + " of 10 specialists" : ""}
+            </p>
+          ))}
+          {r.coverage.exceptions.map((e, i) => (
+            <p key={i}>
+              {e.path} · {e.reason}
+            </p>
+          ))}
+          {r.coverage.receipts
+            .filter((f) => f.redacted)
+            .map((f) => (
+              <p key={f.path}>{f.path} · Redacted</p>
+            ))}
+        </details>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -270,8 +333,8 @@ function Results({ r, back }: { r: Report; back: () => void }) {
       )}
       {failures.length > 0 && (
         <p role="alert" className="warning">
-          {failures.length} of {r.sections.length} sections used source
-          analysis. {failures[0].error}
+          {failures.length} of {r.sections.length} sections have incomplete AI
+          coverage. {failures[0].error}
         </p>
       )}
       <Handoff r={r} />
@@ -302,7 +365,12 @@ function Results({ r, back }: { r: Report; back: () => void }) {
         <article className="reading enter" key={index}>
           <div className="row apart">
             <div className="eyebrow">
-              {number(index)} / {section.ai ? "AI analysis" : "Source analysis"}
+              {number(index)} /{" "}
+              {section.error && section.ai
+                ? "Partial AI coverage"
+                : section.ai
+                  ? "AI analysis"
+                  : "Source analysis"}
             </div>
             <button
               className="textButton"
@@ -325,20 +393,35 @@ function Results({ r, back }: { r: Report; back: () => void }) {
           <p>{section.summary}</p>
           <details className="source-ledger" hidden={!section.windows?.length}>
             <summary>
-              Model input · {section.windows?.length} excerpts ·{" "}
+              Model input · {section.windows?.length} segments ·{" "}
               {((section.durationMs ?? 0) / 1000).toFixed(1)}s
             </summary>
-            {section.windows?.map((w) => (
-              <a
-                key={w.path}
-                href={source(r, w.path, w.startLine) + "-L" + w.endLine}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {w.path} · L{w.startLine}–{w.endLine}
-              </a>
-            ))}
+            <Pages
+              rows={section.windows ?? []}
+              render={(w, i) => (
+                <a
+                  key={w.path + i}
+                  href={source(r, w.path, w.startLine) + "-L" + w.endLine}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {w.path} · L{w.startLine}–{w.endLine}
+                </a>
+              )}
+            />
           </details>
+          {section.passes && section.passes.length > 1 && (
+            <details className="source-ledger">
+              <summary>
+                Review history · {section.passes.length} batches
+              </summary>
+              {section.passes.map((p) => (
+                <p key={p.pass}>
+                  <b>Batch {p.pass}</b> {p.summary}
+                </p>
+              ))}
+            </details>
+          )}
           {section.id === "code" && r.modules?.length ? (
             <div className="module-map">
               <h3>Source index</h3>
@@ -347,46 +430,53 @@ function Results({ r, back }: { r: Report; back: () => void }) {
                 this revision. The order follows imports from likely entry
                 points.
               </p>
-              {r.modules.map((m) => (
-                <details key={m.path} className="source-ledger">
-                  <summary>
-                    {m.path} {m.entry ? " · Entry candidate" : ""}{" "}
-                    {m.clipped ? " · Partial" : ""}
-                  </summary>
-                  <a href={source(r, m.path)} target="_blank" rel="noreferrer">
-                    View source ↗
-                  </a>
-                  {m.symbols.map((x) => (
+              <Pages
+                rows={r.modules ?? []}
+                render={(m) => (
+                  <details key={m.path} className="source-ledger">
+                    <summary>
+                      {m.path} {m.entry ? " · Entry candidate" : ""}{" "}
+                      {m.clipped ? " · Partial" : ""}
+                    </summary>
                     <a
-                      key={x.line}
+                      href={source(r, m.path)}
                       target="_blank"
                       rel="noreferrer"
-                      href={source(r, m.path, x.line)}
                     >
-                      L{x.line} · {x.name}
+                      View source ↗
                     </a>
-                  ))}
-                  {m.imports.map((x) => (
-                    <div key={x.target}>
+                    {m.symbols.map((x) => (
                       <a
+                        key={x.line}
+                        target="_blank"
+                        rel="noreferrer"
                         href={source(r, m.path, x.line)}
-                        target="_blank"
-                        rel="noreferrer"
                       >
-                        L{x.line} imports
-                      </a>{" "}
-                      →{" "}
-                      <a
-                        href={source(r, x.target)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {x.target}
+                        L{x.line} · {x.name}
                       </a>
-                    </div>
-                  ))}
-                </details>
-              ))}
+                    ))}
+                    {m.imports.map((x) => (
+                      <div key={x.target}>
+                        <a
+                          href={source(r, m.path, x.line)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          L{x.line} imports
+                        </a>{" "}
+                        →{" "}
+                        <a
+                          href={source(r, x.target)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {x.target}
+                        </a>
+                      </div>
+                    ))}
+                  </details>
+                )}
+              />
             </div>
           ) : null}
           {!index && mix(r).length > 0 && (
@@ -410,28 +500,31 @@ function Results({ r, back }: { r: Report; back: () => void }) {
               </div>
             </div>
           )}
-          {section.findings.map((f, i) => (
-            <div className="finding" key={i}>
-              <h3>{f.title}</h3>
-              <p>{f.detail}</p>
-              <p>
-                <b>Next step</b> {f.action}
-              </p>
-              {f.test && (
+          <Pages
+            rows={section.findings ?? []}
+            render={(f, i) => (
+              <div className="finding" key={i}>
+                <h3>{f.title}</h3>
+                <p>{f.detail}</p>
                 <p>
-                  <b>Acceptance test</b> {f.test}
+                  <b>Next step</b> {f.action}
                 </p>
-              )}
-              <a
-                href={source(r, f.source, f.line)}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {f.source}
-                {f.line ? " L" + f.line : ""} ↗
-              </a>
-            </div>
-          ))}
+                {f.test && (
+                  <p>
+                    <b>Acceptance test</b> {f.test}
+                  </p>
+                )}
+                <a
+                  href={source(r, f.source, f.line)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {f.source}
+                  {f.line ? " L" + f.line : ""} ↗
+                </a>
+              </div>
+            )}
+          />
           <h3>Repository evidence</h3>
           {section.items.length ? (
             <table>
@@ -465,7 +558,7 @@ function Results({ r, back }: { r: Report; back: () => void }) {
               </tbody>
             </table>
           ) : (
-            <p className="muted">No matching evidence in this sample.</p>
+            <p className="muted">No matching evidence in the reviewed text.</p>
           )}
           {section.count > section.items.length && (
             <small>
@@ -480,19 +573,22 @@ function Results({ r, back }: { r: Report; back: () => void }) {
             <details>
               <summary>
                 <Link2 />
-                Sampled files ({r.samples.length})
+                Text files ({r.samples.length})
               </summary>
-              {r.samples.map((p) => (
-                <a
-                  className="source"
-                  key={p}
-                  href={source(r, p)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {p} ↗
-                </a>
-              ))}
+              <Pages
+                rows={r.samples ?? []}
+                render={(p) => (
+                  <a
+                    className="source"
+                    key={p}
+                    href={source(r, p)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {p} ↗
+                  </a>
+                )}
+              />
             </details>
           )}
           {index < r.sections.length - 1 && (
@@ -521,6 +617,7 @@ function App() {
       return [];
     }
   });
+  const [question, ask] = useState<Question | null>(null);
   const [running, run] = useState(false),
     [ready, finish] = useState(false),
     [report, setReport] = useState<Report | null>(null),
@@ -602,15 +699,10 @@ function App() {
             mark((prev) => ({
               ...prev,
               [id]: s,
-              [id + "Info"]: stats?.files
-                ? stats.files +
-                  " excerpts" +
-                  (stats.durationMs != null
-                    ? " · " + (stats.durationMs / 1000).toFixed(1) + "s"
-                    : "")
-                : "",
+              [id + "Info"]: stats?.label ?? "",
             }));
         },
+        ask,
       );
       if (controller.signal.aborted) return;
       if (!result.private)
@@ -776,6 +868,7 @@ function App() {
           <Workflow />
         </main>
       )}
+      {question && <ReviewPlan question={question} cancel={back} />}
       {running && (
         <Pipeline
           slug={repository(repo)}

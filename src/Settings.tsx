@@ -288,9 +288,9 @@ export function Preferences({
         Use AI analysis
       </label>
       <small>
-        Testing sends one short prompt. AI analysis sends selected source
-        excerpts in up to 11 model requests for ten independent reviews and a
-        final synthesis. Provider charges may apply.
+        Testing sends one short prompt. Each specialist receives the full
+        readable text across batches. Review the estimated request count before
+        starting. Provider charges may apply.
       </small>
       <details open={!!settings.token}>
         <summary>
@@ -321,7 +321,7 @@ export function Preferences({
               checked={allowPrivate}
               onChange={(e) => permit(e.target.checked)}
             />
-            Allow sending private repository excerpts to this provider
+            Allow sending private repository text to this provider
           </label>
         )}
       </details>

@@ -106,10 +106,10 @@ function Gauge({
     <div
       className="dial"
       role="progressbar"
-      aria-label="Completed reviews"
+      aria-label="Review progress"
       aria-valuemin={0}
-      aria-valuemax={10}
-      aria-valuenow={count}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(count * 10)}
     >
       <Orbit states={states} highlight={highlight} />
       <div aria-hidden="true" className="dial-label">
@@ -117,7 +117,7 @@ function Gauge({
           <span ref={value}>0</span>
           <sup>%</sup>
         </div>
-        <span className="mono">{num(count)} / 10</span>
+        <span className="mono">REVIEWED</span>
       </div>
     </div>
   );
@@ -144,7 +144,7 @@ export function Pipeline({
   ).length;
   const active = stages.filter((id) => steps[id] === "active");
   const [hover, select] = useState(-1);
-  const mapping = !ready && steps.repo !== "done";
+  const mapping = !ready && (steps.repo !== "done" || !!steps.loading);
   const synthesis = done === 10 && !ready;
   const at =
     hover >= 0
@@ -181,7 +181,11 @@ export function Pipeline({
           <div className="pipe-lead">
             <div className="mono pipe-caption">
               <span />
-              {ready ? "Report ready" : "Live discovery"}
+              {ready
+                ? "Report ready"
+                : !mapping && !synthesis && steps.batch
+                  ? steps.batch
+                  : "Live discovery"}
             </div>
             <h1 tabIndex={-1} ref={title} title={slug}>
               {slug.split("/")[1]}
@@ -190,7 +194,13 @@ export function Pipeline({
               {slug.split("/")[0]} <span>/</span> {model || "Source analysis"}
             </div>
             <Gauge
-              count={ready ? 10 : done}
+              count={
+                ready || synthesis
+                  ? 10
+                  : steps.progress
+                    ? Number(steps.progress) / 10
+                    : done
+              }
               states={stages.map(
                 (id) => steps[id] ?? (ready ? "done" : "queued"),
               )}
@@ -210,7 +220,7 @@ export function Pipeline({
                 <p>
                   {ready
                     ? fallback
-                      ? fallback + " sections used source analysis."
+                      ? fallback + " sections have incomplete AI coverage."
                       : "Your report is ready to review."
                     : mapping
                       ? steps.files ||
@@ -223,7 +233,7 @@ export function Pipeline({
                               : steps[stages[at]] === "done"
                                 ? "Complete"
                                 : steps[stages[at]] === "fallback"
-                                  ? "Source only"
+                                  ? "Incomplete"
                                   : "Queued") +
                             " · " +
                             notes[at]
@@ -276,7 +286,11 @@ export function Pipeline({
                       </span>
                     )}
                     <span className="pipe-status">
-                      {state === "done" ? (
+                      {state === "read" ? (
+                        "Read"
+                      ) : state === "paused" ? (
+                        "Paused"
+                      ) : state === "done" ? (
                         <>
                           <Check />
                           Done
@@ -284,7 +298,7 @@ export function Pipeline({
                       ) : state === "fallback" ? (
                         <>
                           <CircleAlert />
-                          Source only
+                          Incomplete
                         </>
                       ) : isActive ? (
                         <>
@@ -309,7 +323,14 @@ export function Pipeline({
           <span className="row">
             <Network /> {model ? "Multi-agent analysis" : "Source analysis"}
           </span>
-          <span>{ready ? "Opening report…" : "Keep this tab open"}</span>
+          <span>
+            {ready
+              ? "Opening report…"
+              : steps.storage ||
+                steps.wait ||
+                steps.files ||
+                "Keep this tab open"}
+          </span>
         </div>
       </div>
     </main>
