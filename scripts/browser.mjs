@@ -16,6 +16,19 @@ try {
   const button = (name) => p.getByRole("button", { name, exact: true });
   await p.goto("http://127.0.0.1:4187/");
   await p.locator("form").waitFor();
+
+  const footer = p.getByRole("contentinfo");
+  for (const [label, url] of [
+    ["Anbu Selvan T", "https://anbu-portfolio-seven.vercel.app/"],
+    ["GitHub", "https://github.com/ANBU-SELVAN-1907"],
+    ["LinkedIn", "https://www.linkedin.com/in/anbu-selvan-t"],
+    ["anbu.t80555@gmail.com", "mailto:anbu.t80555@gmail.com"],
+  ]) {
+    const link = footer.getByRole("link", { name: label, exact: true });
+    assert.equal(await link.getAttribute("href"), url);
+    if (url.startsWith("https:"))
+      assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
+  }
   await p.evaluate(() => document.fonts.ready);
   await p.mouse.move(100, 480);
   await p.mouse.wheel(0, 430);
