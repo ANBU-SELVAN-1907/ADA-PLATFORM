@@ -289,7 +289,8 @@ export function Preferences({
       </label>
       <small>
         Testing sends one short prompt. AI analysis sends selected source
-        excerpts in up to nine model requests. Provider charges may apply.
+        excerpts in up to 11 model requests for ten independent reviews and a
+        final synthesis. Provider charges may apply.
       </small>
       <details open={!!settings.token}>
         <summary>

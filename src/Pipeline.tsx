@@ -5,55 +5,55 @@ import {
   BookOpen,
   Check,
   CircleAlert,
-  FileCheck2,
+  CodeXml,
   GitFork,
   Layers,
   Network,
   Package,
-  Radar,
+  Database,
   Server,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { pipelineOrder } from "../lib/orchestrator.mjs";
+import { Orbit } from "./Orbit";
+import { agentOrder as stages } from "../lib/orchestrator.mjs";
 import { Terrain } from "./Terrain";
 
-const stages = ["repo", ...pipelineOrder];
 const labels = [
-  "Repository mapping",
   "Technology stack",
-  "Dependencies & data",
+  "Dependencies",
   "Infrastructure",
   "Developer experience",
   "Architecture",
-  "Security & trust",
+  "Source walkthrough",
   "Interfaces & flows",
+  "Data lifecycle",
+  "Security & trust",
   "Observability",
-  "Report synthesis",
 ];
 const notes = [
-  "Pinning the revision and reading selected files from GitHub.",
   "Identifying languages, frameworks and build tools.",
-  "Mapping package declarations, data stores and external services.",
+  "Connecting packages to their consumers.",
   "Reading deployment definitions and CI workflows.",
   "Reviewing setup, test entry points and documentation.",
   "Connecting entry points, modules and responsibilities.",
-  "Reviewing declared controls and boundaries for sensitive data.",
+  "Tracing functions, branches and side effects in the source.",
   "Following request paths and interface contracts.",
+  "Following field validation, transformations and storage.",
+  "Reviewing controls and sensitive data boundaries.",
   "Locating health checks, logs and telemetry references.",
-  "Combining the evidence and preparing the engineering handoff.",
 ];
 const icons = [
-  Radar,
   Layers,
   Package,
   Server,
   BookOpen,
   Boxes,
-  ShieldCheck,
+  CodeXml,
   GitFork,
+  Database,
+  ShieldCheck,
   Activity,
-  FileCheck2,
 ];
 const num = (n: number) => String(n).padStart(2, "0");
 function Clock() {
@@ -72,7 +72,15 @@ function Clock() {
     </time>
   );
 }
-function Gauge({ count }: { count: number }) {
+function Gauge({
+  count,
+  states,
+  highlight,
+}: {
+  count: number;
+  states: string[];
+  highlight: number;
+}) {
   const value = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const node = value.current!,
@@ -98,57 +106,18 @@ function Gauge({ count }: { count: number }) {
     <div
       className="dial"
       role="progressbar"
-      aria-label="Completed stages"
+      aria-label="Completed reviews"
       aria-valuemin={0}
       aria-valuemax={10}
       aria-valuenow={count}
     >
-      <svg viewBox="0 0 320 320" aria-hidden="true">
-        <circle
-          cx="160"
-          cy="160"
-          r="148"
-          fill="none"
-          stroke="#899789"
-          strokeOpacity=".22"
-        />
-        {Array.from({ length: 100 }, (_, i) => (
-          <path
-            key={i}
-            d={i % 10 ? "M160 16v5" : "M160 13v11"}
-            stroke={i < count * 10 ? "#ade34b" : i % 10 ? "#465148" : "#909c93"}
-            strokeWidth={i % 10 ? 1 : 2}
-            transform={"rotate(" + i * 3.6 + " 160 160)"}
-          />
-        ))}
-        <g fill="none" transform="rotate(-90 160 160)" strokeWidth="5">
-          <circle
-            cx="160"
-            cy="160"
-            r="130"
-            stroke="#313b33"
-            pathLength={100}
-            strokeDasharray="9.6 .4"
-          />
-          <circle
-            className="meter"
-            cx="160"
-            cy="160"
-            r="130"
-            pathLength={100}
-            stroke="#a4db3a"
-            strokeDasharray="100"
-            strokeDashoffset={100 - count * 10}
-          />
-        </g>
-        <circle className="satellite" cx="160" cy="12" r="3" fill="#bcf667" />
-      </svg>
+      <Orbit states={states} highlight={highlight} />
       <div aria-hidden="true" className="dial-label">
         <div>
           <span ref={value}>0</span>
           <sup>%</sup>
         </div>
-        <span className="mono">{num(count)} / 10 COMPLETE</span>
+        <span className="mono">{num(count)} / 10</span>
       </div>
     </div>
   );
@@ -174,13 +143,21 @@ export function Pipeline({
     ["done", "fallback"].includes(steps[id]),
   ).length;
   const active = stages.filter((id) => steps[id] === "active");
-  const at = Math.max(
-    0,
-    stages.indexOf(
-      active.at(-1) ?? stages.find((id) => !steps[id]) ?? "overview",
-    ),
-  );
-  const fallback = stages.filter((id) => steps[id] === "fallback").length;
+  const [hover, select] = useState(-1);
+  const mapping = !ready && steps.repo !== "done";
+  const synthesis = done === 10 && !ready;
+  const at =
+    hover >= 0
+      ? hover
+      : Math.max(
+          0,
+          stages.indexOf(
+            active.at(-1) ?? stages.find((id) => !steps[id]) ?? "telemetry",
+          ),
+        );
+  const fallback = [...stages, "overview"].filter(
+    (id) => steps[id] === "fallback",
+  ).length;
   return (
     <main className={"pipeline" + (ready ? " complete" : "")}>
       <Terrain dark green />
@@ -212,33 +189,62 @@ export function Pipeline({
             <div className="pipe-repo">
               {slug.split("/")[0]} <span>/</span> {model || "Source analysis"}
             </div>
-            <Gauge count={ready ? 10 : done} />
+            <Gauge
+              count={ready ? 10 : done}
+              states={stages.map(
+                (id) => steps[id] ?? (ready ? "done" : "queued"),
+              )}
+              highlight={hover}
+            />
             <div className="pipe-message" role="status">
-              <div key={ready ? -1 : at}>
-                <h2>{ready ? "Discovery complete" : labels[at]}</h2>
+              <div key={ready ? -1 : mapping ? -2 : synthesis ? -3 : at}>
+                <h2>
+                  {ready
+                    ? "Discovery complete"
+                    : mapping
+                      ? "Repository mapping"
+                      : synthesis
+                        ? "Report synthesis"
+                        : labels[at]}
+                </h2>
                 <p>
                   {ready
                     ? fallback
                       ? fallback + " sections used source analysis."
                       : "Your report is ready to review."
-                    : at === 0 && steps.files
-                      ? steps.files
-                      : notes[at]}
+                    : mapping
+                      ? steps.files ||
+                        "Pinning the revision and reading selected files from GitHub."
+                      : synthesis
+                        ? "Reconciling evidence and preparing the engineering handoff."
+                        : hover >= 0
+                          ? (steps[stages[at]] === "active"
+                              ? "Running"
+                              : steps[stages[at]] === "done"
+                                ? "Complete"
+                                : steps[stages[at]] === "fallback"
+                                  ? "Source only"
+                                  : "Queued") +
+                            " · " +
+                            notes[at]
+                          : notes[at]}
                 </p>
               </div>
             </div>
           </div>
           <section className="pipe-list" aria-label="Discovery stages">
             <div className="row apart mono pipe-key">
-              <span>Pipeline</span>
+              <span>{model ? "10 specialists" : "10 source checks"}</span>
               <span>
                 {ready
                   ? "Complete"
-                  : active.length > 1
-                    ? active.length + " running in parallel"
-                    : active.length
-                      ? "1 running"
-                      : "Preparing"}
+                  : synthesis
+                    ? "Synthesizing"
+                    : active.length > 1
+                      ? active.length + " running in parallel"
+                      : active.length
+                        ? "1 running"
+                        : "Preparing"}
               </span>
             </div>
             <ol>
@@ -249,6 +255,12 @@ export function Pipeline({
                 return (
                   <li
                     key={id}
+                    onPointerEnter={() => select(i)}
+                    onPointerLeave={() => select(-1)}
+                    onFocus={() => select(i)}
+                    onBlur={() => select(-1)}
+                    tabIndex={0}
+                    aria-label={labels[i] + ", " + state + ", " + notes[i]}
                     data-state={state}
                     aria-current={isActive ? "step" : undefined}
                     style={{ "--i": i } as React.CSSProperties}
@@ -258,6 +270,11 @@ export function Pipeline({
                       <Icon />
                     </span>
                     <span className="pipe-name">{labels[i]}</span>
+                    {steps[id + "Info"] && (
+                      <span className="pipe-info mono">
+                        {steps[id + "Info"]}
+                      </span>
+                    )}
                     <span className="pipe-status">
                       {state === "done" ? (
                         <>

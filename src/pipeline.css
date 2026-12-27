@@ -128,31 +128,29 @@
   margin: 0 6px;
 }
 .dial {
-  width: min(100%, clamp(196px, 38svh, 389px));
+  width: min(100%, 61svh, 555px);
   position: relative;
-  aspect-ratio: 1;
-  margin: clamp(12px, 2.6vh, 34px) auto;
+  aspect-ratio: 560/380;
+  container-type: inline-size;
+  margin: clamp(8px, 1.3vh, 22px) auto;
   display: grid;
   place-items: center;
   border-radius: 100%;
   background: radial-gradient(circle, #101810b8, transparent 70%);
 }
-.dial > svg {
+.dial > canvas {
   width: 100%;
   height: 100%;
   position: absolute;
   inset: 0;
 }
-.dial .meter {
-  transition: stroke-dashoffset 0.65s var(--ease);
-}
-.satellite {
-  transform-origin: 160px 160px;
-  animation: spin-orbit 6s linear infinite;
-  filter: drop-shadow(0 0 4px #c4ff67);
+.dial-label {
+  position: relative;
+  text-align: center;
+  pointer-events: none;
 }
 .dial-label > div {
-  font-size: clamp(52px, 9svh, 94px);
+  font-size: 10cqw;
   font-weight: 480;
   letter-spacing: -0.075em;
   line-height: 1.12;
@@ -327,11 +325,6 @@
     box-shadow: 0 0 0 8px #a4d94b00;
   }
 }
-@keyframes spin-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes pipe-in {
   from {
     opacity: 0;
@@ -358,7 +351,7 @@
     width: 22px;
   }
   .pipe-lead .dial {
-    width: min(92%, 280px);
+    width: 100%;
   }
 }
 @media (max-width: 760px) {
@@ -420,10 +413,10 @@
     margin: 0 0 0 auto;
   }
   .dial-label > div {
-    font-size: 32px;
+    font-size: 15cqw;
   }
   .dial-label > .mono {
-    display: block;
+    display: none;
     text-align: center;
     font-size: 6px;
     letter-spacing: 0.02em;
@@ -544,5 +537,60 @@
   }
   .pipe-foot {
     min-height: 32px;
+  }
+}
+.pipe-info {
+  font-size: 10px;
+  color: #afbfaf;
+  margin-left: auto;
+}
+.pipe-info + .pipe-status {
+  margin-left: 0;
+}
+.pipe-list li:is(:hover, :focus-visible) {
+  background: #c5ff8410;
+  color: white;
+}
+.pipe-list li:focus-visible {
+  outline: 1px solid var(--green);
+  outline-offset: 3px;
+}
+.pipeline.complete .dial {
+  transform: scale(1.04);
+  filter: brightness(1.2);
+}
+.dial {
+  transition:
+    transform 0.6s var(--ease),
+    filter 0.65s;
+}
+.pipe-status {
+  white-space: nowrap;
+}
+@media (max-width: 1250px) {
+  .pipe-info {
+    display: none;
+  }
+  .pipe-info + .pipe-status {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .pipe-lead .dial {
+    width: 145px;
+  }
+  .pipe-lead {
+    grid-template-columns: minmax(0, 1fr) 145px;
+  }
+  .pipe-message {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 365px) {
+  .pipe-lead .dial {
+    width: 108px;
+  }
+  .pipe-lead {
+    grid-template-columns: minmax(0, 1fr) 108px;
   }
 }

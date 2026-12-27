@@ -50,7 +50,7 @@ test("ordered handoffs and concurrency stay bounded; duplicate and false anchors
     },
     invoke: async (id, context) => {
       assert.ok(inputs[id].every((parent) => done.has(parent)));
-      if (id === "overview") assert.equal(JSON.parse(context.notes).length, 8);
+      if (id === "overview") assert.equal(JSON.parse(context.notes).length, 10);
       peak = Math.max(peak, ++active);
       await delay(5);
       active--;
@@ -69,8 +69,8 @@ test("ordered handoffs and concurrency stay bounded; duplicate and false anchors
     },
   });
   assert.equal(peak, 3);
-  assert.equal(report.calls, 9);
-  assert.equal(report.sections.length, 9);
+  assert.equal(report.calls, 11);
+  assert.equal(report.sections.length, 11);
   assert.ok(
     report.sections.every(
       (s) => s.ai && s.findings.length === 1 && s.findings[0].line === 2,
@@ -80,7 +80,7 @@ test("ordered handoffs and concurrency stay bounded; duplicate and false anchors
 test("private repository excerpts require explicit opt-in", async () => {
   const opts = { ...defaults, data: { ...data, private: true } };
   assert.equal((await orchestrate(opts)).calls, 0);
-  assert.equal((await orchestrate({ ...opts, allowPrivate: true })).calls, 9);
+  assert.equal((await orchestrate({ ...opts, allowPrivate: true })).calls, 11);
 });
 test("authorization and quota failures stop additional requests", async () => {
   const r = await orchestrate({
@@ -90,7 +90,7 @@ test("authorization and quota failures stop additional requests", async () => {
     },
   });
   assert.ok(r.calls <= 3);
-  assert.equal(r.sections.filter((s) => s.error).length, 9);
+  assert.equal(r.sections.filter((s) => s.error).length, 11);
   assert.ok(!JSON.stringify(r).includes("sensitive detail"));
 });
 test("a malformed section does not discard the other reviews", async () => {
@@ -98,7 +98,7 @@ test("a malformed section does not discard the other reviews", async () => {
     ...defaults,
     invoke: async (id) => (id === "docs" ? {} : result),
   });
-  assert.equal(r.sections.filter((s) => s.ai).length, 8);
+  assert.equal(r.sections.filter((s) => s.ai).length, 10);
   assert.ok(r.sections.find((s) => s.id === "docs").error);
 });
 test("timeouts produce partial reports, cancellation stops scheduling", async () => {
@@ -163,7 +163,7 @@ test("streaming cloud discovery splits credentials and never returns the raw cor
   });
   assert.match(response.headers.get("content-type"), /ndjson/);
   const text = await response.text();
-  assert.equal(calls, 9);
+  assert.equal(calls, 11);
   assert.doesNotMatch(
     text,
     /test-provider-value|test-repo-value|export const main/,
@@ -173,8 +173,8 @@ test("streaming cloud discovery splits credentials and never returns the raw cor
     .split("\n")
     .map((s) => JSON.parse(s));
   assert.equal(rows[0].task, "repo");
-  assert.equal(rows.filter((e) => e.status === "done").length, 10);
-  assert.equal(rows.at(-1).report.sections.length, 9);
+  assert.equal(rows.filter((e) => e.status === "done").length, 12);
+  assert.equal(rows.at(-1).report.sections.length, 11);
 });
 test("rejects unexpected media, cross-site requests, client-supplied agent data and oversize JSON", async (t) => {
   const send = await serve(t, createHandler());
@@ -234,7 +234,7 @@ test("public source discovery streams file counts and all ten stages without cre
   for (const state of ["active", "done"])
     assert.equal(
       new Set(events.filter((e) => e.status === state).map((e) => e.task)).size,
-      10,
+      12,
     );
   assert.equal(events.at(-1).report.handoff.tickets.length, 5);
   assert.equal(called, 0);

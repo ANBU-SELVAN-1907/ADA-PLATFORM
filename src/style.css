@@ -1230,3 +1230,29 @@ th {
     display: none;
   }
 }
+
+.source-ledger {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+  border-bottom: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 17%, transparent);
+}
+.source-ledger summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+.source-ledger a {
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  margin: 9px 14px 0 0;
+}
+.source-ledger > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
+.source-ledger[open] summary {
+  margin-bottom: 12px;
+}

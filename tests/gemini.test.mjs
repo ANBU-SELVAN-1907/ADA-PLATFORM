@@ -46,7 +46,7 @@ test("Google authorization keys are stripped before sampling, listing and export
     assert.ok(!JSON.stringify(ctx).includes(token));
     return { summary: "Observation " + token, findings: [] };
   });
-  assert.equal(report.calls, 9);
+  assert.equal(report.calls, 11);
   assert.ok(
     report.sections.every(
       (s) => s.ai && s.summary === "Observation [redacted]",

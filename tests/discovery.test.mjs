@@ -64,9 +64,9 @@ test("avoid sensitive files, symlinks, generated and oversized entries", () => {
     [tree[0]],
   );
   assert.equal(
-    selectFiles(Array.from({ length: 30 }, (_, i) => ({ path: i + ".js" })))
+    selectFiles(Array.from({ length: 70 }, (_, i) => ({ path: i + ".js" })))
       .length,
-    24,
+    64,
   );
 });
 test("redacts likely key material", () => {
@@ -77,7 +77,7 @@ test("redacts likely key material", () => {
 });
 test("sections derive from observed evidence with version and route details", () => {
   const s = inspect(data);
-  assert.equal(Object.keys(s).length, 9);
+  assert.equal(Object.keys(s).length, 11);
   assert.deepEqual(s.flows.items[0], ["GET", "/items", "src/main.ts"]);
   assert.equal(s.dependencies.items.length, 1);
   assert.match(s.dependencies.items[0][1], /\^5\.0\.0/);

@@ -92,16 +92,29 @@ try {
   await p.locator(".pipeline").waitFor();
   assert.equal(await p.locator(".pipe-list li").count(), 10);
   assert.equal(
-    await p.locator("[aria-current=step] .pipe-name").innerText(),
+    await p.locator(".pipe-message h2").innerText(),
     "Repository mapping",
+  );
+  assert.equal(await p.locator(".dial canvas").count(), 1);
+  await p.locator(".pipe-list li").nth(5).focus();
+  assert.equal(
+    await p.locator(".pipe-list li").nth(5).getAttribute("data-state"),
+    "queued",
   );
   release();
   await p.locator(".results").waitFor();
   await p.locator(".handoff summary").click();
   assert.equal(await p.locator(".handoff section").count(), 5);
   await p.locator(".handoff summary").click();
-  assert.equal(await p.locator("aside button").count(), 9);
-  assert.match(await p.locator(".coverage").innerText(), /9 of 9/);
+  assert.equal(await p.locator("aside button").count(), 11);
+  assert.match(await p.locator(".coverage").innerText(), /11 of 11/);
+  await p.locator("aside button").nth(2).click();
+  await p.locator(".module-map .source-ledger summary").first().click();
+  assert.match(
+    await p.locator(".module-map a").first().getAttribute("href"),
+    /\/blob\/a{40}\/main.ts/,
+  );
+  await p.locator("aside button").first().click();
   for (const [format, sig] of [
     ["PDF", "%PDF"],
     ["DOCX", "PK"],
