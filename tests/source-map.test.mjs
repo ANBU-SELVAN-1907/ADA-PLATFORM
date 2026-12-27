@@ -44,7 +44,7 @@ test("entry traversal resolves local targets, handles cycles and skips ambiguous
 });
 test("ten independent roles cover all assigned files, then the coordinator receives ten briefs", async () => {
   const data = fixture(
-    Array.from({ length: 64 }, (_, i) => ({
+    Array.from({ length: 83 }, (_, i) => ({
       path: "src/module" + i + ".ts",
       body:
         "export function role" +
@@ -83,17 +83,20 @@ test("ten independent roles cover all assigned files, then the coordinator recei
   for (const id of agentOrder) {
     const ctx = contexts.get(id);
     assert.equal(ctx.notes, "[]");
-    assert.equal(ctx.excerpts.length, 16);
-    assert.ok(ctx.excerpts.reduce((sum, f) => sum + f.text.length, 0) <= 30000);
+    assert.equal(ctx.excerpts.length, 83);
+    assert.deepEqual(
+      ctx.excerpts.map((e) => e.text),
+      data.samples.map((f) => f.body),
+    );
     for (const f of ctx.excerpts) all.add(f.path);
     assert.equal(
       events.find(([k, s]) => k === id && s === "active")[2].files,
-      16,
+      83,
     );
   }
-  assert.equal(all.size, 64);
+  assert.equal(all.size, 83);
   assert.equal(
-    report.sections.every((s) => s.ai && s.windows.length === 16),
+    report.sections.every((s) => s.ai && s.windows.length === 83),
     true,
   );
   assert.doesNotMatch(JSON.stringify(report), /spacer|return 5/);

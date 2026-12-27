@@ -14,16 +14,19 @@ const coverage = (s: Report["sections"][number]) =>
     ? "Showing " + s.items.length + " of " + s.count + " references."
     : "";
 const mode = (s: Report["sections"][number]) =>
-  s.ai
-    ? "Model interpretation" +
-      (s.windows?.length ? " · " + s.windows.length + " excerpts" : "")
-    : s.error
-      ? "Source analysis · model unavailable"
-      : "Source analysis";
+  s.error && s.ai
+    ? "Partial AI coverage"
+    : s.ai
+      ? "Model interpretation" +
+        (s.windows?.length ? " · " + s.windows.length + " segments" : "")
+      : s.error
+        ? "Source analysis · model unavailable"
+        : "Source analysis";
 const wrap = (value: string) => value.replace(/(\S{29})/gu, "$1\u200b");
 const indexNote =
   "Read entry candidates first. L marks a source line. Imports link modules by path and are not a runtime call trace. Declarations and imports are sampled.";
 function sourceRows(r: Report) {
+  const indexed = new Set(r.modules?.map((m) => m.path));
   return [
     ...(r.modules ?? []).map((m) => ({
       path: m.path,
@@ -37,9 +40,30 @@ function sourceRows(r: Report) {
         .join("\n"),
     })),
     ...r.samples
-      .filter((p) => !r.modules?.some((m) => m.path === p))
+      .filter((p) => !indexed.has(p))
       .map((path) => ({ path, details: "" })),
   ];
+}
+function receipt(r: Report) {
+  const c = r.coverage;
+  if (!c) return indexNote;
+  return [
+    indexNote,
+    ...(r.model
+      ? c.batches.map(
+          (b) =>
+            "Batch " +
+            b.pass +
+            " · " +
+            b.ranges.length +
+            " file segments · " +
+            b.completed.length +
+            " of 10 specialists",
+        )
+      : []),
+    ...c.exceptions.map((e) => e.path + " · " + e.reason),
+    ...c.receipts.filter((f) => f.redacted).map((f) => f.path + " · Redacted"),
+  ].join("\n");
 }
 async function pdf(r: Report) {
   const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
@@ -225,7 +249,7 @@ async function pdf(r: Report) {
       });
     } else
       content.push({
-        text: "No matching evidence in the inspected sample.",
+        text: "No matching evidence in the reviewed text.",
         color: grey,
       });
     if (coverage(s))
@@ -278,7 +302,7 @@ async function pdf(r: Report) {
         margin: [0, 8, 0, 7],
       },
       {
-        text: "First matching location per signal in the sampled source. Verify each in context.",
+        text: "First matching location per signal in the reviewed source. Verify each in context.",
         color: grey,
         margin: [0, 0, 0, 10],
       },
@@ -302,7 +326,7 @@ async function pdf(r: Report) {
       fontSize: 9,
       margin: [0, 0, 0, 19],
     },
-    { text: indexNote, margin: [0, 0, 0, 15] },
+    { text: wrap(receipt(r)), margin: [0, 0, 0, 15] },
     ...sourceRows(r).map(
       ({ path: p, details }, i) =>
         ({
@@ -504,7 +528,7 @@ async function word(r: Report) {
           ),
         }),
       );
-    } else children.push(p("No matching evidence in the inspected sample."));
+    } else children.push(p("No matching evidence in the reviewed text."));
     if (coverage(s)) children.push(p(coverage(s), 18, false, grey));
   }
   const plan = r.handoff ?? handoff(r);
@@ -527,7 +551,7 @@ async function word(r: Report) {
     children.push(
       p("Data, errors and telemetry", 28, true),
       p(
-        "First matching location per signal in the sampled source. Verify each in context.",
+        "First matching location per signal in the reviewed source. Verify each in context.",
         20,
         false,
         grey,
@@ -541,7 +565,7 @@ async function word(r: Report) {
     ...chapter(r.sections.length + 1, "Source index", "Method"),
     p(scope(r)),
     p("Commit   " + r.commit, 19, false, grey),
-    p(indexNote, 20, false, grey),
+    p(receipt(r), 20, false, grey),
     ...sourceRows(r).flatMap((row) =>
       row.details
         ? [

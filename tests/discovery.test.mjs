@@ -45,7 +45,7 @@ test("only GitHub owner/repo or canonical https URLs", () => {
   ])
     assert.throws(() => repository(input));
 });
-test("avoid sensitive files, symlinks, generated and oversized entries", () => {
+test("include large and generated files while protecting sensitive paths and symlinks", () => {
   const tree = [
     "src/app.ts",
     "secrets.py",
@@ -61,12 +61,12 @@ test("avoid sensitive files, symlinks, generated and oversized entries", () => {
       { path: "index.ts", mode: "120000" },
       { path: "server.js", size: 2000000 },
     ]),
-    [tree[0]],
+    [tree[0], tree[3], tree[4], tree[5], { path: "server.js", size: 2000000 }],
   );
   assert.equal(
     selectFiles(Array.from({ length: 70 }, (_, i) => ({ path: i + ".js" })))
       .length,
-    64,
+    70,
   );
 });
 test("redacts likely key material", () => {

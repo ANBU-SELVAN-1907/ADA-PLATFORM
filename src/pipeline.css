@@ -594,3 +594,13 @@
     grid-template-columns: minmax(0, 1fr) 108px;
   }
 }
+
+.pipe-list [data-state="read"] .pipe-status {
+  color: #a9d77f;
+}
+.pipe-list [data-state="paused"] .pipe-status {
+  color: #ffce8e;
+}
+.pipe-foot > span:last-child {
+  text-align: right;
+}

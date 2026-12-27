@@ -1256,3 +1256,31 @@ th {
 .source-ledger[open] summary {
   margin-bottom: 12px;
 }
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 20px 0;
+}
+.plan-grid > div {
+  border-top: 2px solid #86bc25;
+  padding: 12px 0;
+}
+.plan-grid strong {
+  font-size: clamp(16px, 3vw, 22px);
+  display: block;
+  letter-spacing: -0.035em;
+}
+.plan-grid small {
+  font-size: 12px;
+}
+.source-ledger p {
+  line-height: 1.5;
+  margin: 12px 0;
+}
+.source-ledger[open] {
+  max-height: 48vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}

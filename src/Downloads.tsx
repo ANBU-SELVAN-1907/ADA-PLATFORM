@@ -19,7 +19,9 @@ type Picker = (opts: {
 const picker = (window as Window & { showSaveFilePicker?: Picker })
   .showSaveFilePicker;
 export function Downloads({ r }: { r: Report }) {
-  const [format, choose] = useState<Format>("PDF");
+  const [format, choose] = useState<Format>(
+    r.samples.length > 2000 ? "JSON" : "PDF",
+  );
   const [ready, set] = useState<Ready>();
   const [menu, open] = useState(false),
     [error, warn] = useState(""),
@@ -144,6 +146,12 @@ export function Downloads({ r }: { r: Report }) {
           </a>
         )}
       </div>
+      {r.samples.length > 2000 && (
+        <p className="file-note">
+          Large report · JSON opens first to conserve memory. PDF and Word
+          remain available under Format.
+        </p>
+      )}
       {saved && (
         <p className="file-note" role="status">
           {saved}

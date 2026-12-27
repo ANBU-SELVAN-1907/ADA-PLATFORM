@@ -53,11 +53,12 @@ test("Google authorization keys are stripped before sampling, listing and export
     ),
   );
 });
-test("focused excerpts preserve absolute line citations even for late routes", async () => {
+test("full files preserve absolute line citations even for late routes", async () => {
   const r = await run(async (id, ctx) => {
     const f = ctx.excerpts[0];
     if (id === "flows") {
-      assert.ok(f.startLine > 1);
+      assert.equal(f.startLine, 1);
+      assert.equal(f.text, data.samples[0].body);
       assert.equal(ctx.branch, "main");
       assert.ok(f.text.includes("app.post"));
     }
@@ -67,7 +68,7 @@ test("focused excerpts preserve absolute line citations even for late routes", a
         {
           source: f.path,
           anchor: 'app.post("/example", handler)',
-          title: "Request path",
+          title: id === "flows" ? "Request path" : "Other",
           detail: "Observed declaration",
           action: "Verify contract",
         },

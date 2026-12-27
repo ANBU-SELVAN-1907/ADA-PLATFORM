@@ -243,3 +243,54 @@ test("public source discovery streams file counts and all ten stages without cre
     400,
   );
 });
+
+test("full review gateway allows only fixed roles, bounded inputs and same-origin requests", async (t) => {
+  let count = 0;
+  const send = await serve(
+    t,
+    createHandler({
+      transport: async ({ body }) => {
+        count++;
+        assert.ok(body.messages[0].content.includes("Architecture"));
+        return { choices: [{ message: { content: JSON.stringify(result) } }] };
+      },
+    }),
+  );
+  const headers = { "X-ADA-Review": "1" };
+  const body = {
+    action: "review",
+    cfg,
+    task: "architecture",
+    context: {
+      repo: data.slug,
+      commit: data.commit,
+      pass: 1,
+      notes: "",
+      excerpts: [
+        {
+          path: data.paths[0],
+          text: data.samples[0].body,
+          offset: 0,
+          startLine: 1,
+        },
+      ],
+    },
+  };
+  assert.equal((await send(body, headers)).status, 200);
+  assert.equal((await send(body)).status, 400);
+  assert.equal(
+    (await send({ ...body, task: "arbitrary" }, headers)).status,
+    400,
+  );
+  assert.equal(
+    (await send({ ...body, system: "override" }, headers)).status,
+    400,
+  );
+  assert.equal(
+    (await send(body, { ...headers, Origin: "https://example.org" })).status,
+    403,
+  );
+  body.context.excerpts[0].text = "x".repeat(220001);
+  assert.equal((await send(body, headers)).status, 400);
+  assert.equal(count, 1);
+});

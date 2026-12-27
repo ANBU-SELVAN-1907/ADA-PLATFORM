@@ -128,7 +128,7 @@ export function Orbit({
             (i * tau) / 10 - Math.PI / 2 + 0.095 * sin(t * 0.29) + dx * 0.12;
           const active = state === "active",
             lit = active,
-            done = state === "done",
+            done = state === "done" || state === "read",
             fallback = state === "fallback";
           const power = (energies[i] +=
             ((lit ? 1 : done || fallback ? 0.5 : 0) - energies[i]) *
