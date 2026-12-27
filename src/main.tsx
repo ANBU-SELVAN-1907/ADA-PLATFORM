@@ -25,6 +25,7 @@ import {
   ScanLine,
   AlertCircle,
   Settings2,
+  Mail,
 } from "lucide-react";
 import { repository } from "../lib/github.mjs";
 import { tasks } from "../lib/providers.mjs";
@@ -90,7 +91,7 @@ function Brand() {
     </span>
   );
 }
-function Workflow({ back }: { back: () => void }) {
+function Workflow() {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const reveal = new IntersectionObserver(
@@ -150,13 +151,84 @@ function Workflow({ back }: { back: () => void }) {
           enter local history.
         </p>
       </div>
-      <footer className="row apart">
-        <Brand />
-        <button className="textButton" onClick={back}>
-          Back to discovery <ArrowUpRight />
-        </button>
-      </footer>
     </section>
+  );
+}
+function Footer({ home }: { home: boolean }) {
+  return (
+    <footer className="wrap site-footer">
+      <div className="row apart">
+        <Brand />
+        <button
+          className="textButton"
+          onClick={() => {
+            scrollPage();
+            if (location.hash === "#workflow")
+              window.history.replaceState(
+                null,
+                "",
+                location.pathname + location.search,
+              );
+          }}
+        >
+          {home ? "Back to discovery" : "Back to top"}{" "}
+          <ArrowUpRight aria-hidden="true" />
+        </button>
+      </div>
+      <div className="creator">
+        <div className="creator-bio">
+          <div className="eyebrow">
+            <i aria-hidden="true" />
+            Designed &amp; built by
+          </div>
+          <h2>
+            <a
+              href="https://anbu-portfolio-seven.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="View Anbu’s portfolio"
+            >
+              Anbu Selvan T <ArrowUpRight aria-hidden="true" />
+            </a>
+          </h2>
+          <p>
+            I study AI and Data Science at HITS in Chennai. I build AI agents,
+            offline voice assistants and TinyML systems for connected sensors.
+          </p>
+        </div>
+        <address aria-label="Contact Anbu Selvan T">
+          <a className="row creator-mail" href="mailto:anbu.t80555@gmail.com">
+            <Mail aria-hidden="true" />
+            anbu.t80555@gmail.com
+          </a>
+          <div className="row creator-social">
+            <a
+              className="row"
+              href="https://github.com/ANBU-SELVAN-1907"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Github />
+              GitHub
+            </a>
+            <a
+              className="row"
+              href="https://www.linkedin.com/in/anbu-selvan-t"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <path
+                  fillRule="evenodd"
+                  d="M3 1h18a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2Zm1.4 8.3v10.2h3.2V9.3H4.4ZM6 4.2a1.85 1.85 0 1 0 0 3.7 1.85 1.85 0 0 0 0-3.7Zm4 5.1v10.2h3.2v-5c0-1.5.3-2.6 1.9-2.6 1.5 0 1.7 1.1 1.7 2.6v5H20v-5.7c0-2.8-.6-4.8-3.8-4.8-1.6 0-2.6.8-3.1 1.6V9.3H10Z"
+                />
+              </svg>
+              LinkedIn
+            </a>
+          </div>
+        </address>
+      </div>
+    </footer>
   );
 }
 function Results({ r, back }: { r: Report; back: () => void }) {
@@ -663,17 +735,7 @@ function App() {
               <ArrowDown />
             </a>
           </section>
-          <Workflow
-            back={() => {
-              scrollPage();
-              if (location.hash === "#workflow")
-                window.history.replaceState(
-                  null,
-                  "",
-                  location.pathname + location.search,
-                );
-            }}
-          />
+          <Workflow />
         </main>
       )}
       {running && (
@@ -716,6 +778,7 @@ function App() {
         </main>
       )}
       {report && <Results r={report} back={back} />}
+      {!running && <Footer home={home} />}
       {modal === "history" && (
         <Modal title="Recent repositories" onClose={() => show("")}>
           <p className="muted">
