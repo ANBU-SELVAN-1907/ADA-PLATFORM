@@ -1,3 +1,4 @@
+import { paced } from "../lib/pacing.mjs";
 import { openRepo } from "../lib/corpus.mjs";
 import { sizing, fullRun } from "../lib/full.mjs";
 import { isLocal } from "../lib/providers.mjs";
@@ -102,44 +103,30 @@ async function start({ repo: input, settings }) {
         });
     return pending;
   }
-  let blockedUntil = 0;
-  const requests = [];
-  async function invoke(task, context, signal) {
-    if (isLocal(cfg)) return modelCall(cfg, "agent", signal, task, context);
-    while (true) {
-      const now = Date.now();
-      while (requests.length && requests[0] + 60500 <= now) requests.shift();
-      if (now >= blockedUntil && requests.length < 30) {
-        requests.push(now);
-        break;
-      }
-      const ms = Math.max(
-        blockedUntil - now,
-        requests.length >= 30 ? requests[0] + 60500 - now : 0,
-      );
-      step("wait", "Rate limit · resuming in " + Math.ceil(ms / 1000) + "s");
-      await new Promise((r) => setTimeout(r, Math.min(ms, 1000)));
-    }
-    step("wait", "");
-    const res = await fetch("/api/discovery", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-ADA-Review": "1" },
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(115000),
-      body: JSON.stringify({ action: "review", task, context, cfg }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data) {
-      if (res.status === 429) blockedUntil = Date.now() + 61000;
-      throw Object.assign(Error("Model request failed"), {
-        status: res.status,
-        userMessage: data?.error,
+  const invoke = paced({
+    wait: (seconds) =>
+      step("wait", seconds ? "Quota pacing · " + seconds + "s" : ""),
+    send: async (task, context, signal) => {
+      if (isLocal(cfg)) return modelCall(cfg, "agent", signal, task, context);
+      const res = await fetch("/api/discovery", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ADA-Review": "1" },
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(115000),
+        body: JSON.stringify({ action: "review", task, context, cfg }),
       });
-    }
-    return data;
-  }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        throw Object.assign(Error("Model request failed"), {
+          status: res.status,
+          userMessage: data?.error,
+        });
+      }
+      return data;
+    },
+  });
   const report = await fullRun({
     repo,
     layout,

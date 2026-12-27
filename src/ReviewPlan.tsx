@@ -59,8 +59,8 @@ export function ReviewPlan({
         provider.
       </small>
       <small>
-        Actual calls vary with file boundaries and retries. Provider charges and
-        quotas apply. Keep this tab open.
+        Calls vary by file size. Rate-limited requests retry up to twice after a
+        pause. Provider charges and quotas apply. Keep this tab open.
       </small>
       {!info.private && (
         <label className="row">
