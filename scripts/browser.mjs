@@ -68,10 +68,15 @@ try {
       findings: [],
     }),
   });
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
   await p.route("**/api/discovery", async (route) => {
     const body = route.request().postDataJSON();
     assert.equal(body.action, "discover");
     assert.equal(body.repo, snap.slug);
+    await gate;
     await route.fulfill({
       status: 200,
       contentType: "application/x-ndjson",
@@ -84,7 +89,17 @@ try {
   });
   await p.locator(".entry input").fill(snap.slug);
   await button("Analyze").click();
+  await p.locator(".pipeline").waitFor();
+  assert.equal(await p.locator(".pipe-list li").count(), 10);
+  assert.equal(
+    await p.locator("[aria-current=step] .pipe-name").innerText(),
+    "Repository mapping",
+  );
+  release();
   await p.locator(".results").waitFor();
+  await p.locator(".handoff summary").click();
+  assert.equal(await p.locator(".handoff section").count(), 5);
+  await p.locator(".handoff summary").click();
   assert.equal(await p.locator("aside button").count(), 9);
   assert.match(await p.locator(".coverage").innerText(), /9 of 9/);
   for (const [format, sig] of [
@@ -92,10 +107,37 @@ try {
     ["DOCX", "PK"],
     ["JSON", "{"],
   ]) {
-    await button("Export report").click();
+    if (format !== "PDF") {
+      await button("Export report").click();
+      if (format === "JSON") await p.getByText("Developer options").click();
+      await p.locator(".export").filter({ hasText: format }).click();
+    }
+    const link = p.getByRole("link", {
+      name: "Download " + format,
+      exact: true,
+    });
+    await link.waitFor();
+    assert.equal(
+      await link.getAttribute("type"),
+      {
+        PDF: "application/pdf",
+        DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        JSON: "application/json",
+      }[format],
+    );
     const done = p.waitForEvent("download");
-    await p.locator(".export").filter({ hasText: format }).click();
-    const bytes = await readFile(await (await done).path());
+    await link.click();
+    const item = await done;
+    assert.equal(
+      item.suggestedFilename(),
+      "ADA-example-app-aaaaaaaa." + format.toLowerCase(),
+    );
+    const bytes = await readFile(await item.path());
+    if (format === "JSON")
+      assert.equal(JSON.parse(bytes).handoff.tickets.length, 5);
+    if (format === "DOCX") assert.ok(bytes.includes("word/document.xml"));
+    if (format === "PDF") assert.ok(bytes.includes("%%EOF"));
+
     assert.equal(bytes.subarray(0, sig.length).toString(), sig);
     assert.ok(!bytes.includes("temporary-test-value"));
   }

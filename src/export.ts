@@ -1,6 +1,7 @@
+import { handoff } from "../lib/handoff.mjs";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { scope, mix, source, type Report } from "./engine";
-const orange = "#B43D13",
+const orange = "#406514",
   ink = "#1B201F",
   grey = "#55615F",
   paper = "#F3F4F0";
@@ -53,7 +54,7 @@ async function pdf(r: Report) {
       margin: [0, 12, 0, 54],
     },
     {
-      canvas: [{ type: "rect", x: 0, y: 0, w: 46, h: 5, color: orange }],
+      canvas: [{ type: "rect", x: 0, y: 0, w: 46, h: 5, color: "#86BC25" }],
       margin: [0, 0, 0, 20],
     },
     {
@@ -83,7 +84,12 @@ async function pdf(r: Report) {
           margin: [0, 0, 0, 5],
         }) as Content,
     ),
-    { text: "10     Source index", linkToDestination: "sources" },
+    {
+      text: "10     Engineering handoff",
+      linkToDestination: "handoff",
+      margin: [0, 0, 0, 5],
+    },
+    { text: "11     Source index", linkToDestination: "sources" },
     { text: scope(r), fontSize: 9, color: grey, margin: [0, 25, 0, 0] },
   ];
   for (const [i, s] of r.sections.entries()) {
@@ -93,9 +99,9 @@ async function pdf(r: Report) {
       heading(s.title),
       {
         text: wrap(s.summary),
-        fontSize: 11.5,
-        lineHeight: 1.35,
-        margin: [0, 0, 0, 22],
+        fontSize: 11,
+        lineHeight: 1.22,
+        margin: [0, 0, 0, 15],
       },
     );
     content.push({
@@ -148,9 +154,17 @@ async function pdf(r: Report) {
             ],
             margin: [0, 4, 0, 5],
           },
+          ...(f.test
+            ? [
+                {
+                  text: "Acceptance test   " + wrap(f.test),
+                  margin: [0, 0, 0, 5],
+                } as Content,
+              ]
+            : []),
           link(f.source, f.line),
         ],
-        margin: [0, 0, 0, 18],
+        margin: [0, 0, 0, 14],
       });
     if (s.items.length) {
       const head = [...s.head, ...(i ? ["Source"] : [])];
@@ -181,8 +195,8 @@ async function pdf(r: Report) {
           vLineWidth: () => 0,
           paddingLeft: () => 8,
           paddingRight: () => 8,
-          paddingTop: () => 5,
-          paddingBottom: () => 5,
+          paddingTop: () => 4,
+          paddingBottom: () => 4,
         },
       });
     } else
@@ -198,9 +212,63 @@ async function pdf(r: Report) {
         margin: [0, 5, 0, 0],
       });
   }
+  const plan = r.handoff ?? handoff(r);
+  content.push(
+    { text: "", pageBreak: "before", id: "handoff" },
+    cap("10    /    Change planning"),
+    heading("Engineering handoff"),
+    { text: plan.scope, color: grey, margin: [0, 0, 0, 18] },
+    cap("Instructions for the coding assistant"),
+    { text: wrap(plan.prompt), margin: [0, 0, 0, 20] },
+  );
+  for (const t of plan.tickets) {
+    const stack: Content[] = [
+      {
+        text: t.id + "    " + t.title,
+        fontSize: 14,
+        bold: true,
+        margin: [0, 0, 0, 6],
+      },
+    ];
+    if (t.observation)
+      stack.push({
+        text: "Check   " + wrap(t.observation),
+        color: orange,
+        bold: true,
+        margin: [0, 0, 0, 4],
+      });
+    stack.push(
+      { text: t.task },
+      { text: "Acceptance   " + t.accept, margin: [0, 4, 0, 5] },
+    );
+    if (t.test) stack.push({ text: wrap(t.test), margin: [0, 0, 0, 5] });
+    if (t.source) stack.push(link(t.source, t.line));
+    content.push({ stack, unbreakable: true, margin: [0, 0, 0, 16] });
+  }
+  if (r.signals?.length) {
+    content.push(
+      {
+        text: "Data, errors and telemetry",
+        bold: true,
+        fontSize: 16,
+        margin: [0, 8, 0, 7],
+      },
+      {
+        text: "First matching location per signal in the sampled source. Verify each in context.",
+        color: grey,
+        margin: [0, 0, 0, 10],
+      },
+    );
+    for (const a of r.signals)
+      content.push({
+        columns: [{ text: a.label, width: "42%" }, link(a.source, a.line)],
+        margin: [0, 0, 0, 5],
+      });
+  }
+
   content.push(
     { text: "", pageBreak: "before", id: "sources" },
-    cap("10    /    Method"),
+    cap("11    /    Method"),
     heading("Source index"),
     { text: scope(r), margin: [0, 0, 0, 10] },
     {
@@ -222,7 +290,7 @@ async function pdf(r: Report) {
     pageSize: "A4",
     pageMargins: [48, 66, 48, 58],
     info: { title: title + " — " + r.slug, author: "ADA" },
-    defaultStyle: { fontSize: 10.5, color: ink, lineHeight: 1.24 },
+    defaultStyle: { fontSize: 10.5, color: ink, lineHeight: 1.17 },
     content,
     header: (n) =>
       n === 1
@@ -320,7 +388,8 @@ async function word(r: Report) {
     p("", 32),
     p("CONTENTS", 20, true, orange),
     ...r.sections.map((s, i) => p(num(i) + "    " + s.title, 22)),
-    p("10    Source index"),
+    p("10    Engineering handoff"),
+    p("11    Source index"),
     p(scope(r), 19, false, grey),
   ];
   const border = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
@@ -348,6 +417,7 @@ async function word(r: Report) {
         p(f.title, 27, true),
         p(f.detail),
         p("Action   " + f.action, 21, false, grey),
+        ...(f.test ? [p("Acceptance test   " + f.test, 21, false, grey)] : []),
         anchor(f.source, f.line),
         p("", 10),
       );
@@ -398,8 +468,38 @@ async function word(r: Report) {
     } else children.push(p("No matching evidence in the inspected sample."));
     if (coverage(s)) children.push(p(coverage(s), 18, false, grey));
   }
+  const plan = r.handoff ?? handoff(r);
   children.push(
-    ...chapter(9, "Source index", "Method"),
+    ...chapter(9, "Engineering handoff", "Change planning"),
+    p(plan.scope, 20, false, grey),
+    p("INSTRUCTIONS FOR THE CODING ASSISTANT", 19, true, orange),
+    p(plan.prompt),
+  );
+  for (const t of plan.tickets) {
+    children.push(p(t.id + "    " + t.title, 28, true));
+    if (t.observation)
+      children.push(p("Check   " + t.observation, 21, true, orange));
+    children.push(p(t.task), p("Acceptance   " + t.accept, 21, false, grey));
+    if (t.test) children.push(p(t.test));
+    if (t.source) children.push(anchor(t.source, t.line));
+    children.push(p("", 9));
+  }
+  if (r.signals?.length) {
+    children.push(
+      p("Data, errors and telemetry", 28, true),
+      p(
+        "First matching location per signal in the sampled source. Verify each in context.",
+        20,
+        false,
+        grey,
+      ),
+    );
+    for (const a of r.signals)
+      children.push(p(a.label, 21, true), anchor(a.source, a.line));
+  }
+
+  children.push(
+    ...chapter(10, "Source index", "Method"),
     p(scope(r)),
     p("Commit   " + r.commit, 19, false, grey),
     ...r.samples.map((p) => anchor(p)),
@@ -451,21 +551,37 @@ async function word(r: Report) {
   });
   return Packer.toBlob(doc);
 }
-export async function exportReport(r: Report, format: string) {
+const formats = {
+  PDF: "application/pdf",
+  DOCX: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  JSON: "application/json",
+};
+export type Format = keyof typeof formats;
+export async function buildReport(r: Report, format: Format): Promise<File> {
+  if (!Object.hasOwn(formats, format))
+    throw Error("Choose a valid report format.");
   const blob =
     format === "PDF"
       ? await pdf(r)
       : format === "DOCX"
         ? await word(r)
-        : new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download =
-    r.slug.replace("/", "-") +
-    "-discovery-" +
-    r.commit.slice(0, 8) +
-    "." +
-    format.toLowerCase();
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+        : new Blob([JSON.stringify(r, null, 2)]);
+  const start = await blob.slice(0, 8).text(),
+    end = await blob.slice(-1024).text();
+  const ok =
+    format === "PDF"
+      ? start.startsWith("%PDF-") && end.includes("%%EOF")
+      : format === "DOCX"
+        ? start.startsWith("PK\x03\x04") && end.includes("PK\x05\x06")
+        : start.startsWith("{") && end.trimEnd().endsWith("}");
+  if (!ok)
+    throw Error(
+      "This file could not be validated. Retry or choose another format.",
+    );
+  const safe = r.slug.replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 100);
+  return new File(
+    [blob],
+    "ADA-" + safe + "-" + r.commit.slice(0, 8) + "." + format.toLowerCase(),
+    { type: formats[format] },
+  );
 }

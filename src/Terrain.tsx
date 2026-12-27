@@ -32,9 +32,11 @@ function heightAt(x: number, t: number) {
 export function Terrain({
   dark,
   ambient = false,
+  green = false,
 }: {
   dark: boolean;
   ambient?: boolean;
+  green?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -92,9 +94,11 @@ export function Terrain({
         }
       }
       const grad = ctx!.createLinearGradient(0, h * 0.35, w, h * 0.75);
-      const palette = dark
-        ? ["#ffb155", "#ff642d", "#f07b40", "#f95941", "#ffa54a"]
-        : ["#ef6713", "#f04a19", "#ff7623", "#e94c27", "#f68922"];
+      const palette = green
+        ? ["#83c525", "#ade448", "#86bc25", "#6baf4b", "#9cca44"]
+        : dark
+          ? ["#ffb155", "#ff642d", "#f07b40", "#f95941", "#ffa54a"]
+          : ["#ef6713", "#f04a19", "#ff7623", "#e94c27", "#f68922"];
       palette.forEach((color, index) => grad.addColorStop(index / 4, color));
       ctx!.strokeStyle = grad;
       ctx!.lineWidth = small ? 0.71 : 0.85;
@@ -153,6 +157,9 @@ export function Terrain({
         ctx.globalAlpha =
           (dark ? 0.28 : 0.21) +
           (dark ? 0.59 : 0.66) * Math.pow(Math.sin(Math.PI * t), 0.72);
+        const base = ctx.strokeStyle;
+        if (!green && row % 19 < 2)
+          ctx.strokeStyle = dark ? "#a3d64e" : "#76ac23";
         ctx.beginPath();
         for (let col = 0; col <= columns; col++) {
           const z =
@@ -163,6 +170,7 @@ export function Terrain({
           ctx.lineTo(col * dx, z);
         }
         ctx.stroke();
+        ctx.strokeStyle = base;
       }
     }
     function tick(now: number) {
@@ -232,7 +240,7 @@ export function Terrain({
       document.removeEventListener("visibilitychange", reset);
       motion.removeEventListener("change", reset);
     };
-  }, [ambient, dark]);
+  }, [ambient, dark, green]);
   return (
     <div aria-hidden="true" className={"terrain" + (ambient ? " ambient" : "")}>
       <canvas ref={ref} />

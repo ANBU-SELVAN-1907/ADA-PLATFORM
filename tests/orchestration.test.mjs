@@ -207,3 +207,39 @@ test("internal exception text is never returned", async (t) => {
     /sensitive detail|test-provider-value/,
   );
 });
+test("public source discovery streams file counts and all ten stages without credentials or model calls", async (t) => {
+  let called = 0;
+  const send = await serve(
+    t,
+    createHandler({
+      load: async (repo, token, signal, progress) => {
+        progress(0, 1);
+        progress(1, 1);
+        return data;
+      },
+      transport: async () => {
+        called++;
+      },
+    }),
+  );
+  const response = await send({ action: "source", repo: data.slug, token: "" });
+  const events = (await response.text())
+    .trim()
+    .split("\n")
+    .map((s) => JSON.parse(s));
+  assert.deepEqual(
+    events.filter((e) => e.type === "files").map((e) => e.completed),
+    [0, 1],
+  );
+  for (const state of ["active", "done"])
+    assert.equal(
+      new Set(events.filter((e) => e.status === state).map((e) => e.task)).size,
+      10,
+    );
+  assert.equal(events.at(-1).report.handoff.tickets.length, 5);
+  assert.equal(called, 0);
+  assert.equal(
+    (await send({ action: "source", repo: data.slug, token: "", cfg })).status,
+    400,
+  );
+});

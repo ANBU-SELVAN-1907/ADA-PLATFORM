@@ -651,38 +651,10 @@ details[open] summary::after {
 .export svg:last-child {
   margin-left: auto;
 }
-.run {
-  width: min(550px, 90%);
-  margin: 5vh auto;
-  padding-bottom: 40px;
-}
-.run h1,
 .results h1 {
   font-size: clamp(30px, 3.4vw, 52px);
   overflow-wrap: anywhere;
   margin: 16px 0;
-}
-progress {
-  height: 5px;
-  width: 100%;
-  accent-color: var(--accent);
-  margin-bottom: 18px;
-}
-.step {
-  border-bottom: 1px solid var(--line);
-  padding: 11px 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-.step svg {
-  margin-left: auto;
-}
-.active,
-.fallback {
-  color: var(--rust);
-}
-.done {
-  color: var(--fg);
 }
 .results {
   padding: 30px 0 100px;
@@ -1120,5 +1092,141 @@ th {
   }
   .creator p {
     font-size: 14px;
+  }
+}
+
+.report-files {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+}
+.reportTitle > div:first-child {
+  min-width: 0;
+}
+.reportTitle {
+  gap: 28px;
+}
+.file-info {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 13px;
+  min-height: 32px;
+}
+.file-info .textButton {
+  font-size: 12px;
+  gap: 5px;
+  min-height: 32px;
+}
+.file-info svg {
+  width: 14px;
+  height: 14px;
+}
+.file-note,
+.report-files .error {
+  font-size: 12px;
+  color: var(--muted);
+  max-width: 285px;
+  overflow-wrap: anywhere;
+}
+.report-files .error {
+  color: var(--rust);
+}
+.file-controls {
+  gap: 7px;
+}
+.file-controls .primary {
+  min-width: 158px;
+}
+.file-controls .secondary {
+  gap: 5px;
+  padding: 0 13px;
+}
+@media (max-width: 760px) {
+  .report-files {
+    align-items: start;
+  }
+  .file-controls {
+    flex-wrap: wrap;
+  }
+  .reportTitle {
+    align-items: start;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .file-controls .primary {
+    padding-inline: 11px;
+    min-width: 145px;
+  }
+}
+.handoff {
+  margin-top: 22px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+  padding: 0 clamp(14px, 2vw, 28px);
+  font-size: 14px;
+}
+.handoff summary {
+  font-size: 16px;
+  min-height: 62px;
+  font-weight: 570;
+  letter-spacing: -0.03em;
+}
+.handoff summary svg {
+  color: #76a626;
+  width: 21px;
+  height: 21px;
+}
+.handoff summary small {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.handoff section {
+  padding: 21px 0;
+  border-top: 1px solid var(--line);
+}
+.handoff p {
+  margin: 9px 0;
+  max-width: 84ch;
+  line-height: 1.65;
+}
+.handoff h3 {
+  font-size: 19px;
+}
+.handoff h3 .mono {
+  color: var(--muted);
+  font-size: 14px;
+  margin-right: 12px;
+}
+.handoff a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--rust);
+}
+.handoff .instructions {
+  background: var(--shade);
+  padding: 18px;
+  margin: 18px 0;
+  border-radius: 9px;
+}
+.handoff .instructions button {
+  white-space: normal;
+  text-align: left;
+}
+.signal {
+  padding: 8px 0;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 410px) {
+  .handoff summary small {
+    display: none;
   }
 }
