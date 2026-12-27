@@ -117,12 +117,12 @@ function Workflow() {
           {
             Icon: ScanLine,
             title: "Map the repository",
-            copy: "Paste a GitHub URL. ADA pins the default branch to one commit, indexes its files and selects up to 24 for closer reading.",
+            copy: "Paste a GitHub URL. ADA pins the default branch to one commit, indexes its files and selects up to 64 for closer reading.",
           },
           {
             Icon: Layers,
             title: "Trace the architecture",
-            copy: "Run a source scan without a key, or connect a model for eight specialist reviews and an executive synthesis.",
+            copy: "Run a source scan without a key, or connect a model for ten independent specialist reviews and an executive synthesis.",
           },
           {
             Icon: BookOpen,
@@ -270,8 +270,8 @@ function Results({ r, back }: { r: Report; back: () => void }) {
       )}
       {failures.length > 0 && (
         <p role="alert" className="warning">
-          {failures.length} of 9 sections used source analysis.{" "}
-          {failures[0].error}
+          {failures.length} of {r.sections.length} sections used source
+          analysis. {failures[0].error}
         </p>
       )}
       <Handoff r={r} />
@@ -323,6 +323,72 @@ function Results({ r, back }: { r: Report; back: () => void }) {
           </div>
           <h2>{section.title}</h2>
           <p>{section.summary}</p>
+          <details className="source-ledger" hidden={!section.windows?.length}>
+            <summary>
+              Model input · {section.windows?.length} excerpts ·{" "}
+              {((section.durationMs ?? 0) / 1000).toFixed(1)}s
+            </summary>
+            {section.windows?.map((w) => (
+              <a
+                key={w.path}
+                href={source(r, w.path, w.startLine) + "-L" + w.endLine}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {w.path} · L{w.startLine}–{w.endLine}
+              </a>
+            ))}
+          </details>
+          {section.id === "code" && r.modules?.length ? (
+            <div className="module-map">
+              <h3>Source index</h3>
+              <p>
+                Open a file to see declaration candidates and local imports at
+                this revision. The order follows imports from likely entry
+                points.
+              </p>
+              {r.modules.map((m) => (
+                <details key={m.path} className="source-ledger">
+                  <summary>
+                    {m.path} {m.entry ? " · Entry candidate" : ""}{" "}
+                    {m.clipped ? " · Partial" : ""}
+                  </summary>
+                  <a href={source(r, m.path)} target="_blank" rel="noreferrer">
+                    View source ↗
+                  </a>
+                  {m.symbols.map((x) => (
+                    <a
+                      key={x.line}
+                      target="_blank"
+                      rel="noreferrer"
+                      href={source(r, m.path, x.line)}
+                    >
+                      L{x.line} · {x.name}
+                    </a>
+                  ))}
+                  {m.imports.map((x) => (
+                    <div key={x.target}>
+                      <a
+                        href={source(r, m.path, x.line)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        L{x.line} imports
+                      </a>{" "}
+                      →{" "}
+                      <a
+                        href={source(r, x.target)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {x.target}
+                      </a>
+                    </div>
+                  ))}
+                </details>
+              ))}
+            </div>
+          ) : null}
           {!index && mix(r).length > 0 && (
             <div className="languages">
               <div className="eyebrow">Source files by language</div>
@@ -429,7 +495,7 @@ function Results({ r, back }: { r: Report; back: () => void }) {
               ))}
             </details>
           )}
-          {index < 8 && (
+          {index < r.sections.length - 1 && (
             <button className="textButton" onClick={() => jump(index + 1)}>
               Next · {r.sections[index + 1].title}
               <ArrowRight />
@@ -531,9 +597,19 @@ function App() {
         repo,
         settings,
         controller.signal,
-        (id, s) => {
+        (id, s, stats) => {
           if (!controller.signal.aborted)
-            mark((prev) => ({ ...prev, [id]: s }));
+            mark((prev) => ({
+              ...prev,
+              [id]: s,
+              [id + "Info"]: stats?.files
+                ? stats.files +
+                  " excerpts" +
+                  (stats.durationMs != null
+                    ? " · " + (stats.durationMs / 1000).toFixed(1) + "s"
+                    : "")
+                : "",
+            }));
         },
       );
       if (controller.signal.aborted) return;

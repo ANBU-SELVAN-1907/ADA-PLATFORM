@@ -181,7 +181,8 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
       if (!res.destroyed && !res.writableEnded)
         res.write(JSON.stringify(event) + "\n");
     };
-    const step = (task, status) => emit({ type: "step", task, status });
+    const step = (task, status, stats) =>
+      emit({ type: "step", task, status, stats });
     try {
       if (action === "snapshot")
         return reply(200, await load(data.repo, data.token, signal));

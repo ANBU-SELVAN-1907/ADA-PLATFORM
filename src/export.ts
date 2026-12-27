@@ -15,11 +15,32 @@ const coverage = (s: Report["sections"][number]) =>
     : "";
 const mode = (s: Report["sections"][number]) =>
   s.ai
-    ? "Model interpretation"
+    ? "Model interpretation" +
+      (s.windows?.length ? " · " + s.windows.length + " excerpts" : "")
     : s.error
       ? "Source analysis · model unavailable"
       : "Source analysis";
 const wrap = (value: string) => value.replace(/(\S{29})/gu, "$1\u200b");
+const indexNote =
+  "Read entry candidates first. L marks a source line. Imports link modules by path and are not a runtime call trace. Declarations and imports are sampled.";
+function sourceRows(r: Report) {
+  return [
+    ...(r.modules ?? []).map((m) => ({
+      path: m.path,
+      details: [
+        m.entry ? "Entry candidate" : "",
+        m.clipped ? "Partial file" : "",
+        m.symbols.map((x) => x.name + " L" + x.line).join(" · "),
+        ...m.imports.map((x) => "L" + x.line + " → " + x.target),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    })),
+    ...r.samples
+      .filter((p) => !r.modules?.some((m) => m.path === p))
+      .map((path) => ({ path, details: "" })),
+  ];
+}
 async function pdf(r: Report) {
   const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
     import("pdfmake/build/pdfmake"),
@@ -85,11 +106,14 @@ async function pdf(r: Report) {
         }) as Content,
     ),
     {
-      text: "10     Engineering handoff",
+      text: num(r.sections.length) + "     Engineering handoff",
       linkToDestination: "handoff",
       margin: [0, 0, 0, 5],
     },
-    { text: "11     Source index", linkToDestination: "sources" },
+    {
+      text: num(r.sections.length + 1) + "     Source index",
+      linkToDestination: "sources",
+    },
     { text: scope(r), fontSize: 9, color: grey, margin: [0, 25, 0, 0] },
   ];
   for (const [i, s] of r.sections.entries()) {
@@ -215,7 +239,7 @@ async function pdf(r: Report) {
   const plan = r.handoff ?? handoff(r);
   content.push(
     { text: "", pageBreak: "before", id: "handoff" },
-    cap("10    /    Change planning"),
+    cap(num(r.sections.length) + "    /    Change planning"),
     heading("Engineering handoff"),
     { text: plan.scope, color: grey, margin: [0, 0, 0, 18] },
     cap("Instructions for the coding assistant"),
@@ -268,7 +292,7 @@ async function pdf(r: Report) {
 
   content.push(
     { text: "", pageBreak: "before", id: "sources" },
-    cap("11    /    Method"),
+    cap(num(r.sections.length + 1) + "    /    Method"),
     heading("Source index"),
     { text: scope(r), margin: [0, 0, 0, 10] },
     {
@@ -278,10 +302,25 @@ async function pdf(r: Report) {
       fontSize: 9,
       margin: [0, 0, 0, 19],
     },
-    ...r.samples.map(
-      (p, i) =>
+    { text: indexNote, margin: [0, 0, 0, 15] },
+    ...sourceRows(r).map(
+      ({ path: p, details }, i) =>
         ({
-          text: [{ text: num(i) + "    ", color: grey }, link(p)],
+          unbreakable: true,
+          stack: [
+            {
+              text: [
+                { text: num(i) + "    ", color: grey },
+                { ...link(p), bold: true },
+              ],
+            },
+            {
+              text: wrap(details),
+              fontSize: 9,
+              color: grey,
+              margin: [20, 4, 0, 6],
+            },
+          ],
           margin: [0, 0, 0, 6],
         }) as Content,
     ),
@@ -388,8 +427,8 @@ async function word(r: Report) {
     p("", 32),
     p("CONTENTS", 20, true, orange),
     ...r.sections.map((s, i) => p(num(i) + "    " + s.title, 22)),
-    p("10    Engineering handoff"),
-    p("11    Source index"),
+    p(num(r.sections.length) + "    Engineering handoff"),
+    p(num(r.sections.length + 1) + "    Source index"),
     p(scope(r), 19, false, grey),
   ];
   const border = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
@@ -470,7 +509,7 @@ async function word(r: Report) {
   }
   const plan = r.handoff ?? handoff(r);
   children.push(
-    ...chapter(9, "Engineering handoff", "Change planning"),
+    ...chapter(r.sections.length, "Engineering handoff", "Change planning"),
     p(plan.scope, 20, false, grey),
     p("INSTRUCTIONS FOR THE CODING ASSISTANT", 19, true, orange),
     p(plan.prompt),
@@ -499,10 +538,18 @@ async function word(r: Report) {
   }
 
   children.push(
-    ...chapter(10, "Source index", "Method"),
+    ...chapter(r.sections.length + 1, "Source index", "Method"),
     p(scope(r)),
     p("Commit   " + r.commit, 19, false, grey),
-    ...r.samples.map((p) => anchor(p)),
+    p(indexNote, 20, false, grey),
+    ...sourceRows(r).flatMap((row) =>
+      row.details
+        ? [
+            anchor(row.path),
+            ...row.details.split("\n").map((d) => p(d, 18, false, grey)),
+          ]
+        : [anchor(row.path)],
+    ),
   );
   const doc = new Document({
     creator: "ADA",

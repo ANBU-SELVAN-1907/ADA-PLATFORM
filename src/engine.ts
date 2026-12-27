@@ -37,6 +37,7 @@ export type Section = {
     test?: string;
   }[];
   ai: boolean;
+  windows?: { path: string; startLine: number; endLine: number }[];
   durationMs?: number;
   error?: string;
 };
@@ -53,6 +54,13 @@ export type Report = {
   attempted: number;
   model: string;
   sections: Section[];
+  modules?: {
+    path: string;
+    entry: boolean;
+    clipped: boolean;
+    symbols: { name: string; line: number }[];
+    imports: { target: string; line: number }[];
+  }[];
   signals?: ReturnType<typeof anchors>;
   handoff?: ReturnType<typeof handoff>;
   calls?: number;
@@ -84,9 +92,17 @@ export function scope(r: Report) {
     " shortened. " +
     (r.model
       ? r.sections.filter((s) => s.ai).length +
-        " of 9 sections enhanced by " +
+        " of " +
+        r.sections.length +
+        " sections enhanced by " +
         r.model +
-        ". "
+        ". " +
+        new Set(
+          r.sections
+            .filter((s) => s.ai)
+            .flatMap((s) => s.windows?.map((w) => w.path) ?? []),
+        ).size +
+        " files excerpted for completed reviews. "
       : "Source analysis only. ") +
     "Findings reflect a sample at one commit. Verify interpretations against the linked files."
   );
@@ -160,7 +176,11 @@ export async function modelCall(
   }
   return api({ cfg, action, task, context }, timeout);
 }
-type Step = (id: string, status: string) => void;
+type Step = (
+  id: string,
+  status: string,
+  stats?: { files: number; durationMs?: number },
+) => void;
 async function cloudDiscovery(
   repo: string,
   settings: Settings,
@@ -211,7 +231,7 @@ async function cloudDiscovery(
             "files",
             event.completed + " of " + event.total + " files checked",
           );
-        if (event.type === "step") step(event.task, event.status);
+        if (event.type === "step") step(event.task, event.status, event.stats);
         if (event.type === "error") throw Error(event.error);
         if (event.type === "report") return event.report;
       }
