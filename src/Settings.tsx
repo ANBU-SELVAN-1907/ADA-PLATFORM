@@ -9,7 +9,7 @@ import {
   RefreshCw,
   LockKeyhole,
 } from "lucide-react";
-import { providers, endpoint } from "../lib/providers.mjs";
+import { providers, endpoint, validModelId } from "../lib/providers.mjs";
 import { modelCall, message, type Settings, type Config } from "./engine";
 export function Modal({
   title,
@@ -77,12 +77,19 @@ export function Preferences({
       list([]);
       p.model = "";
     }
-    if (p.url !== undefined) p.key = "";
+    if (p.url !== undefined) {
+      p.key = "";
+      show(false);
+    }
     if (p.url !== undefined || p.key !== undefined) permit(false);
     if (p.key) toggle(true);
     set({ ...cfg, ...p });
   }
   async function request(action: "test" | "models") {
+    if (action === "test" && !validModelId(cfg))
+      return warn(
+        "Enter a model ID. Put credentials only in the API key field.",
+      );
     current.current?.abort();
     const controller = (current.current = new AbortController());
     wait(action);
@@ -96,7 +103,14 @@ export function Preferences({
         list(ids);
         const model = ids.includes(cfg.model)
           ? cfg.model
-          : ids.find((x) =>
+          : (cfg.provider === "gemini"
+              ? [
+                  "gemini-3.1-flash-lite",
+                  "gemini-2.5-flash-lite",
+                  "gemini-3.5-flash",
+                ].find((id) => ids.includes(id))
+              : undefined) ||
+            ids.find((x) =>
               /^(gpt-4.1-mini$|deepseek-chat$|gemini-2.5-flash$|claude-haiku)/.test(
                 x,
               ),
@@ -125,6 +139,10 @@ export function Preferences({
           "Enter a key and choose a model, or switch off AI analysis.",
         );
       try {
+        if (!validModelId(cfg))
+          return warn(
+            "Enter a model ID. Put credentials only in the API key field.",
+          );
         endpoint(cfg);
       } catch (e) {
         return warn(message(e));
@@ -140,7 +158,10 @@ export function Preferences({
   return (
     <Modal title="Model settings" onClose={close}>
       <p className="muted">
-        Keys stay in this tab’s memory. Reload to clear them.
+        {custom
+          ? "Enter credentials only for an endpoint you trust."
+          : "ADA forwards your key to the selected provider through its server."}{" "}
+        This tab keeps keys in memory. Reload to clear them.
       </p>
       <label htmlFor="provider">
         Provider
@@ -188,6 +209,9 @@ export function Preferences({
         <div className="secret">
           <input
             id="key"
+            spellCheck={false}
+            autoCapitalize="none"
+            autoCorrect="off"
             autoComplete="off"
             type={visible ? "text" : "password"}
             value={cfg.key}

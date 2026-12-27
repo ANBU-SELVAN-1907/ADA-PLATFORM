@@ -2,6 +2,7 @@ import { z } from "zod";
 import { snapshot, repository } from "../lib/github.mjs";
 import { orchestrate } from "../lib/orchestrator.mjs";
 import {
+  validModelId,
   endpoint,
   payload,
   interpret,
@@ -151,7 +152,7 @@ export function createHandler({ load = snapshot, transport = send } = {}) {
       if (data.repo) repository(data.repo);
       if (data.cfg) {
         endpoint(data.cfg);
-        if (data.action !== "models" && !data.cfg.model)
+        if (data.action !== "models" && !validModelId(data.cfg))
           return fail(400, "Choose a chat model.");
       }
     } catch (e) {

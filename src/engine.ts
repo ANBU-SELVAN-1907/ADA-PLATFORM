@@ -105,6 +105,8 @@ async function api(body: object, signal: AbortSignal) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    cache: "no-store",
+    redirect: "error",
     signal,
   });
   const data = await response.json().catch(() => null);

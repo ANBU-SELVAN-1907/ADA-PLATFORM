@@ -98,6 +98,14 @@ async function pdf(r: Report) {
         margin: [0, 0, 0, 22],
       },
     );
+    content.push({
+      unbreakable: true,
+      stack: [
+        cap("Recommended check"),
+        { text: s.next, color: grey, fontSize: 10 },
+      ],
+      margin: [0, 0, 0, 17],
+    });
     if (!i && mix(r).length) {
       const bands = mix(r);
       content.push(
@@ -173,8 +181,8 @@ async function pdf(r: Report) {
           vLineWidth: () => 0,
           paddingLeft: () => 8,
           paddingRight: () => 8,
-          paddingTop: () => 6,
-          paddingBottom: () => 6,
+          paddingTop: () => 5,
+          paddingBottom: () => 5,
         },
       });
     } else
@@ -182,14 +190,13 @@ async function pdf(r: Report) {
         text: "No matching evidence in the inspected sample.",
         color: grey,
       });
-    content.push(
-      { text: coverage(s), fontSize: 9, color: grey, margin: [0, 5, 0, 0] },
-      {
-        unbreakable: true,
-        stack: [cap("Recommended check"), { text: s.next }],
-        margin: [0, 20, 0, 0],
-      },
-    );
+    if (coverage(s))
+      content.push({
+        text: coverage(s),
+        fontSize: 9,
+        color: grey,
+        margin: [0, 5, 0, 0],
+      });
   }
   content.push(
     { text: "", pageBreak: "before", id: "sources" },
@@ -318,7 +325,12 @@ async function word(r: Report) {
   ];
   const border = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
   for (const [i, s] of r.sections.entries()) {
-    children.push(...chapter(i, s.title, mode(s)), p(s.summary, 24));
+    children.push(
+      ...chapter(i, s.title, mode(s)),
+      p(s.summary, 24),
+      p("RECOMMENDED CHECK", 19, true, orange),
+      p(s.next, 21, false, grey),
+    );
     if (!i && mix(r).length)
       children.push(
         p("SOURCE FILES BY LANGUAGE", 19, true, orange),
@@ -384,11 +396,7 @@ async function word(r: Report) {
         }),
       );
     } else children.push(p("No matching evidence in the inspected sample."));
-    children.push(
-      p(coverage(s), 18, false, grey),
-      p("RECOMMENDED CHECK", 19, true, orange),
-      p(s.next),
-    );
+    if (coverage(s)) children.push(p(coverage(s), 18, false, grey));
   }
   children.push(
     ...chapter(9, "Source index", "Method"),
